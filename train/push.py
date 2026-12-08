@@ -9,17 +9,50 @@ with a connected Hugging Face account.
 import json
 import os
 
-from .common import prompt, resolve_run
+from .common import RUNS, prompt, resolve_run
 
 
-def model_card(run_dir, repo, info, summary):
+def comparisons(run_dir, info, summary):
+    """The latest base-model and base-model + skill evals on the same eval set, for the card."""
+    base = info.get("base_model", "")
+    if not summary or not base:
+        return []
+    latest = {}
+    for path in sorted(RUNS.glob("*/eval/summary.json")):
+        other_dir = path.parent.parent
+        if other_dir.is_symlink() or other_dir.resolve() == run_dir.resolve():
+            continue
+        other = json.loads(path.read_text())
+        if other.get("eval_set") != summary.get("eval_set") or other.get("variant") != summary.get("variant"):
+            continue
+        label = other.get("label", "")
+        if label == base or label.startswith(base + " + skill "):
+            latest[label] = other  # run names end in a timestamp, so the last one wins
+    return sorted(latest.values(), key=lambda o: (o.get("skill") is not None, o.get("label", "")))
+
+
+def model_card(run_dir, repo, info, summary, others=()):
     base = info.get("base_model", "")
     results = ""
     if summary:
-        rows = "\n".join(f"| {k} | {v['passed']}/{v['total']} |" for k, v in summary.get("by_source", {}).items())
+        sources = list(summary.get("by_source", {}))
+        cell = lambda s, k: (f"{s['by_source'][k]['passed']}/{s['by_source'][k]['total']}"
+                             if k in s.get("by_source", {}) else "-")
+        name = lambda s: (f"{base} + skill `{s['skill']}`" if s.get("skill") else f"{base} (base model)")
+        rows = [f"| {name(o)} | {o['passed']}/{o['total']} | " + " | ".join(cell(o, k) for k in sources) + " |"
+                for o in others]
+        rows.append(f"| **This model** | **{summary['passed']}/{summary['total']}** | "
+                    + " | ".join(cell(summary, k) for k in sources) + " |")
+        kinds = [k for k, present in (("the base model", any(not o.get("skill") for o in others)),
+                                      ("the base model with a dependency-injection skill in its system prompt",
+                                       any(o.get("skill") for o in others))) if present]
+        compare = (" and ".join(kinds).capitalize() + (" were" if len(kinds) > 1 else " was")
+                   + " scored on the same cases for comparison." if kinds else "")
         results = (f"\n## Eval results\n\nMechanical checks (php -l, phpstan-drupal, container instantiation) on "
-                   f"{summary['total']} held-out cases: **{summary['passed']}/{summary['total']} passed**.\n\n"
-                   f"| Source | Passed |\n|---|---|\n{rows}\n")
+                   f"{summary['total']} held-out cases from Drupal core modules never used in training. "
+                   f"{compare}\n\n"
+                   f"| Model | Passed | " + " | ".join(sources) + " |\n"
+                   f"|---|---|" + "---|" * len(sources) + "\n" + "\n".join(rows) + "\n")
     return f"""---
 base_model: {base}
 library_name: transformers
@@ -78,7 +111,10 @@ def run(args):
         print("⚠ The merged architecture differs from the base model's; Featherless may not serve it.")
     summary_path = run_dir / "eval" / "summary.json"
     summary = json.loads(summary_path.read_text()) if summary_path.is_file() else None
-    (merged / "README.md").write_text(model_card(run_dir, repo, info, summary))
+    others = comparisons(run_dir, info, summary)
+    (merged / "README.md").write_text(model_card(run_dir, repo, info, summary, others))
+    if others:
+        print("  Model card compares with: " + ", ".join(o.get("label", "?") for o in others))
 
     private = (args.private or os.environ.get("FT_HF_PRIVATE", "true")).lower() == "true"
     api = HfApi(token=token)
