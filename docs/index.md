@@ -250,6 +250,12 @@ Put this in `~/.config/opencode/opencode.json`, or in `opencode.json` in your pr
           "name": "Drupal DI (Qwen3.5-4B fine-tune)",
           "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
           "limit": { "context": 32768, "output": 8192 }
+        },
+        "qwen3.5-4b": {
+          "modelID": "Qwen/Qwen3.5-4B",
+          "name": "Qwen3.5-4B (base model, for comparison)",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 32768, "output": 8192 }
         }
       }
     }
@@ -263,6 +269,9 @@ Then set your key and start OpenCode:
 export FEATHERLESS_API_KEY=...   # your Featherless key
 opencode
 ```
+
+The fine-tune is the default. To compare, run `/models` and switch to
+`featherless/qwen3.5-4b`, the base model it was trained from, then give it the same request.
 
 ### Getting good results
 
