@@ -1,0 +1,9 @@
+services:
+  ft_smoke.greeter:
+    class: Drupal\ft_smoke\Greeter
+  ft_smoke.node_stats:
+    class: Drupal\ft_smoke\NodeStats
+  ft_smoke.request_log_subscriber:
+    class: Drupal\ft_smoke\EventSubscriber\RequestLogSubscriber
+    tags:
+      - { name: event_subscriber }

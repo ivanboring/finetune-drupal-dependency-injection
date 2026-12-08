@@ -1,0 +1,56 @@
+{
+  "label": "Drupal DI fine-tune",
+  "description": "Fine-tune and evaluate a small model that refactors \\Drupal:: calls into dependency injection, then push it to Hugging Face.",
+  "ddev_project_type": "php",
+  "docroot": "web",
+  "is_drupal": false,
+  "agents": [],
+  "composer_stability": "stable",
+  "questions": [
+    {
+      "env": "FT_BASE_MODEL",
+      "label": "Base model to fine-tune (change later in .ddev/.env or with --model)",
+      "type": "single-select-options",
+      "select_options": ["Qwen/Qwen3.5-4B", "Qwen/Qwen3.5-9B", "google/gemma-4-E4B-it", "Qwen/Qwen3-4B-Instruct-2507"],
+      "default": "Qwen/Qwen3.5-4B"
+    },
+    {
+      "env": "HF_TOKEN",
+      "label": "Hugging Face token with write access (stored in .ddev/.env, never committed)",
+      "type": "password"
+    },
+    {
+      "env": "FT_HF_REPO",
+      "label": "Hugging Face repo for the merged model, e.g. your-name/drupal-di-qwen3.5-4b (empty = don't push)",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "env": "FT_HF_PRIVATE",
+      "label": "Create the Hugging Face repo as private?",
+      "type": "single-select-options",
+      "select_options": ["true", "false"],
+      "default": "true"
+    },
+    {
+      "env": "FEATHERLESS_API_KEY",
+      "label": "Featherless API key for baseline evals (optional; stored in .ddev/.env)",
+      "type": "password"
+    }
+  ],
+  "hooks": {
+    "before_ddev_start": [
+      { "script": "./scripts/gpu-host-check.sh", "weight": 0, "where": "host" }
+    ],
+    "ddev_started": [
+      { "script": "./scripts/setup.sh", "weight": 10, "where": "web" }
+    ]
+  },
+  "handoff_command": "ddev ft-run",
+  "append_welcome_text": [
+    "Next steps:",
+    "  ddev ft smoke      score base models on the smoke-test cases (needs FEATHERLESS_API_KEY)",
+    "  ddev ft-run        build data, train on the GPU, evaluate, report and push",
+    "  ddev ft help       every pipeline command"
+  ]
+}

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+## Description: Run the whole pipeline: checks, data, train, eval, report, push.
+## Usage: ft-run [--skip-push]
+## Example: ddev ft-run\nddev ft-run --skip-push
+
+set -euo pipefail
+cd "${DDEV_APPROOT:-.}"
+
+skip_push=0
+for arg in "$@"; do
+  [[ "$arg" == "--skip-push" ]] && skip_push=1
+done
+
+ddev ft doctor
+ddev ft data
+# The base model's score on the same eval set, for comparison (needs the Featherless key).
+ddev ft eval --base || echo "Base-model eval failed; continuing."
+ddev ft-gpu train
+ddev ft-gpu generate --run latest
+ddev ft eval --run latest
+ddev ft report
+if [[ $skip_push -eq 0 ]]; then
+  ddev ft-gpu push --run latest
+fi

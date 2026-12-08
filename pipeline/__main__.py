@@ -1,0 +1,126 @@
+"""Command line for the pipeline: `ddev ft <command>` runs `python3 -m pipeline <command>`."""
+
+import argparse
+import json
+import os
+import sys
+
+from . import env
+
+HELP = """Fine-tune pipeline commands (run with `ddev ft <command>`):
+
+  setup              Install the SQLite check site and link the smoke module (OLI runs this).
+  doctor             Check that everything needed is in place.
+  context FILE       Show the facts the prompt builder adds for a PHP class file.
+  smoke              Score base models on the smoke cases via Featherless.
+                       --models A B   --variants bare context   --cases GreetingBlock   --thinking
+  data               Build data/train.jsonl, val.jsonl and eval.jsonl from Drupal core.
+                       --modules N (quick test on a few modules)   --eval-limit 200
+  eval               Score a model on data/eval.jsonl.
+                       --model ID (served by Featherless)   --base (FT_BASE_MODEL on Featherless)
+                       --run NAME|latest (a trained run)
+                       --workers 2   --limit N   --sources reverse real smoke leave_alone
+  report             Table of every eval result so far.
+
+GPU steps run in the trainer service: `ddev ft-gpu help`.
+Everything end to end: `ddev ft-run`.
+"""
+
+HELP_GPU = """GPU commands (run with `ddev ft-gpu <command>`; needs an NVIDIA GPU + Container Toolkit):
+
+  train              LoRA fine-tune FT_BASE_MODEL on data/train.jsonl, merge to 16-bit safetensors.
+                       --model ID   --epochs N   --run NAME
+  generate           Answer data/eval.jsonl with a trained run (default: latest);
+                       score with `ddev ft eval --run latest`.
+  push               Push a run's merged model to FT_HF_REPO on Hugging Face.
+  shell              Open a shell in the trainer container.
+"""
+
+
+def doctor(_args):
+    from .paths import BASE_DB, ROOT
+    rows = [
+        ("vendor/ installed", (ROOT / "vendor" / "autoload.php").is_file(), "run `ddev composer install`"),
+        ("check site installed", BASE_DB.is_file(), "run `ddev ft setup`"),
+        ("base model", True, env.base_model()),
+        ("Featherless key", bool(env.featherless_key()), "set FEATHERLESS_API_KEY in .ddev/.env (needed for smoke/baselines)"),
+        ("Hugging Face token", bool(os.environ.get("HF_TOKEN")), "set HF_TOKEN in .ddev/.env (needed to push)"),
+        ("Hugging Face repo", bool(os.environ.get("FT_HF_REPO")), "set FT_HF_REPO in .ddev/.env (needed to push)"),
+    ]
+    bad = 0
+    for name, ok, hint in rows:
+        print(f"{'✓' if ok else '✗'} {name}: {hint if not ok or name == 'base model' else 'ok'}")
+        bad += 0 if ok else 1
+    if not rows[0][1] or not rows[1][1]:
+        sys.exit(1)
+
+
+def context_cmd(args):
+    from . import cases, prompt
+    case = cases.load(args.file)
+    print(prompt.facts(case["context"]))
+    print(f"\nexpect: {case['expect']}")
+    if args.json:
+        print(json.dumps(case["context"], indent=2))
+
+
+def main(argv=None):
+    env.load()
+    parser = argparse.ArgumentParser(prog="ddev ft", add_help=False)
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("help")
+    sub.add_parser("help-gpu")
+    p = sub.add_parser("setup")
+    p.add_argument("--reinstall", action="store_true")
+    sub.add_parser("doctor")
+    p = sub.add_parser("context")
+    p.add_argument("file")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("smoke")
+    p.add_argument("--models", nargs="+")
+    p.add_argument("--variants", nargs="+", choices=["bare", "context"])
+    p.add_argument("--cases", nargs="+")
+    p.add_argument("--thinking", action="store_true", help="let models think before answering")
+    p.add_argument("--workers", type=int, default=2)
+    p = sub.add_parser("data")
+    p.add_argument("--modules", type=int, default=0, help="only use about this many core modules (quick test)")
+    p.add_argument("--eval-limit", type=int, default=200)
+    p.add_argument("--seed", type=int, default=7)
+    p = sub.add_parser("eval")
+    p.add_argument("--model")
+    p.add_argument("--run")
+    p.add_argument("--base", action="store_true", help="the FT_BASE_MODEL via Featherless (skipped without a key)")
+    p.add_argument("--variant", default="context", choices=["bare", "context"])
+    p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--sources", nargs="+", choices=["reverse", "real", "smoke", "leave_alone"])
+    sub.add_parser("report")
+    args = parser.parse_args(argv)
+
+    if args.command in (None, "help"):
+        print(HELP)
+    elif args.command == "help-gpu":
+        print(HELP_GPU)
+    elif args.command == "setup":
+        from . import setup
+        setup.run(args)
+    elif args.command == "doctor":
+        doctor(args)
+    elif args.command == "context":
+        context_cmd(args)
+    elif args.command == "smoke":
+        from . import smoke
+        smoke.run(args)
+    elif args.command == "data":
+        from . import data
+        data.run(args)
+    elif args.command == "eval":
+        from . import evaluate
+        evaluate.run(args)
+    elif args.command == "report":
+        from . import evaluate
+        evaluate.report(args)
+
+
+if __name__ == "__main__":
+    main()

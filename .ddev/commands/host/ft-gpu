@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+## Description: Run a GPU step (train, generate, push) in the trainer service. Run `ddev ft-gpu help`.
+## Usage: ft-gpu <train|generate|push|shell|help> [options]
+## Example: ddev ft-gpu train\nddev ft-gpu generate --run latest\nddev ft-gpu push --run latest
+
+set -euo pipefail
+cd "${DDEV_APPROOT:-.}"
+
+if [[ "${1:-help}" == "help" || "${1:-}" == "--help" ]]; then
+  exec ddev exec python3 -m pipeline help-gpu
+fi
+
+if ! docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; then
+  echo "✗ Docker has no NVIDIA runtime on this machine, so the GPU service cannot start." >&2
+  echo "  Install the NVIDIA Container Toolkit (see README, 'GPU host setup') and run this again." >&2
+  exit 1
+fi
+
+# Add the trainer service on first use (pulls the ~11 GB image once).
+if [[ ! -f .ddev/docker-compose.trainer.yaml ]]; then
+  cp ddev-gpu/docker-compose.trainer.yaml .ddev/docker-compose.trainer.yaml
+  echo "Added the GPU trainer service; restarting DDEV (first run downloads the trainer image)..."
+  ddev restart
+elif ! docker ps --format '{{.Names}}' | grep -qx "ddev-${DDEV_SITENAME}-trainer"; then
+  ddev start
+fi
+
+if [[ "$1" == "shell" ]]; then
+  exec ddev exec -s trainer bash
+fi
+exec ddev exec -s trainer python -m train "$@"

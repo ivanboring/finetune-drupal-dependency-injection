@@ -1,0 +1,5 @@
+name: 'FT smoke cases'
+type: module
+description: 'Classes that still use \Drupal:: static calls, for the DI refactor smoke test.'
+core_version_requirement: ^11
+package: Testing

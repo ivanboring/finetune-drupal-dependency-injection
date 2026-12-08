@@ -1,0 +1,7 @@
+# Fine-tune pipeline settings. DDEV merges config.*.yaml files on top of
+# config.yaml, so this survives `ddev config` (which OLI runs on install).
+php_version: "8.3"
+docroot: web
+# The pipeline uses its own SQLite check site; no MariaDB needed.
+omit_containers: [db]
+webimage_extra_packages: [python3, sqlite3]

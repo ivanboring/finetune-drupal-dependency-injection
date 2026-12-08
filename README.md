@@ -1,0 +1,143 @@
+# Drupal DI fine-tune
+
+Fine-tune a small model for one Drupal coding task: refactoring `\Drupal::` static
+service calls into dependency injection. The result is pushed to Hugging Face and served
+through [Featherless](https://featherless.ai).
+
+- **In scope:** plugins, forms, config forms, controllers, services, event subscribers,
+  entity handlers and hook classes get their services injected.
+- **Left alone:** entity classes and static methods keep their `\Drupal` calls.
+- **Scoring:** mechanical checks only:
+  1. the answer is a full PHP file;
+  2. `php -l` passes;
+  3. phpstan-drupal reports no `\Drupal` call left to inject;
+  4. it reports no errors beyond the original file's baseline;
+  5. the class builds from the real container: as its service, through its plugin manager
+     or entity type, or through the class resolver.
+
+## Install
+
+The repository installs with the [One Line Installer](https://project.pages.drupalcode.org/one_line_installer/)
+(OLI). OLI reads `.drupalaibp/config.json` and asks for:
+
+| Setting | What it is for |
+|---|---|
+| `FT_BASE_MODEL` | Base model to fine-tune. Choose from Qwen3.5-4B (default), Qwen3.5-9B, Gemma 4 E4B or Qwen3-4B-Instruct-2507. `--model` overrides it per command. |
+| `HF_TOKEN` | Hugging Face token. Needs write access to push the model. |
+| `FT_HF_REPO` | Hugging Face repo to push to, for example `you/drupal-di-qwen3.5-4b`. |
+| `FT_HF_PRIVATE` | Make the Hugging Face repo private (`true`/`false`). |
+| `FEATHERLESS_API_KEY` | Featherless key. Used to score base models and your pushed model. |
+
+The answers are saved in `.ddev/.env`, which is gitignored.
+
+OLI then starts DDEV with only the web container, which provides PHP 8.3 and Python 3. It
+runs `scripts/setup.sh`, which:
+
+- runs `composer install`, which installs Drupal 11.4, Drush, PHPStan and phpstan-drupal;
+- installs a throwaway SQLite Drupal site that the checks boot.
+
+Check the install with `ddev ft doctor`.
+
+### GPU host
+
+Training runs in an opt-in `trainer` service that uses the `unsloth/unsloth:core` image
+(about 11 GB). The host needs:
+
+- an NVIDIA GPU, with driver 570.26 or newer;
+- Docker, with the NVIDIA Container Toolkit.
+
+That rules out RunPod GPU pods, which can't run Docker. Use a GPU VM or bare-metal machine,
+or your own box. A 3090 or larger trains the 4B model with bf16 LoRA; the 9B model needs a
+GPU with 40 GB or more.
+
+During install, `scripts/gpu-host-check.sh` checks the driver. On apt-based systems it offers
+to install the container toolkit. Once the toolkit is present, it enables the trainer by copying
+`ddev-gpu/docker-compose.trainer.yaml` into `.ddev/`. The first `ddev ft-gpu ...` command
+does the same thing later if it wasn't done at install. Machines without a GPU never pull the
+image.
+
+## Run everything
+
+```bash
+ddev ft-run              # data → base-model eval → train → generate → eval → report → push
+ddev ft-run --skip-push
+```
+
+## Commands
+
+Run `ddev ft help` and `ddev ft-gpu --help` for every option.
+
+**Web container (`ddev ft ...`):**
+
+| Command | What it does |
+|---|---|
+| `ddev ft setup` | Install the check site and link the smoke module. Pass `--reinstall` to start over. |
+| `ddev ft doctor` | Check that everything is in place. |
+| `ddev ft context FILE` | Show the facts the prompt builder adds for a class. |
+| `ddev ft smoke` | Score Featherless models on the 9 hand-written cases in `smoke/`. |
+| `ddev ft data` | Build `data/train.jsonl`, `val.jsonl` and `eval.jsonl` from Drupal core. Pass `--modules 6` for a quick test. |
+| `ddev ft eval --base` | Score `FT_BASE_MODEL` via Featherless. |
+| `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. |
+| `ddev ft eval --run latest` | Score a trained run's generations. |
+| `ddev ft report` | Table of all eval results. |
+
+**Trainer container (`ddev ft-gpu ...`):**
+
+| Command | What it does |
+|---|---|
+| `ddev ft-gpu train` | bf16 LoRA (r=16) on `data/train.jsonl`, loss on the answer only. Saves `runs/<run>/{lora,merged,run.json}` and points `runs/latest` at the run. |
+| `ddev ft-gpu generate` | Answer `data/eval.jsonl` with `runs/latest/merged`. |
+| `ddev ft-gpu push` | Upload the merged 16-bit model and a model card to `FT_HF_REPO`. |
+| `ddev ft-gpu shell` | Open a shell in the trainer. |
+
+## How the data is made
+
+`ddev ft data` splits the stable core modules into train, validation and eval sets **by module**
+(roughly 46/10/9 modules), so no eval module is ever seen in training. It produces four kinds of example:
+
+| Kind | Input | Answer |
+|---|---|---|
+| **reverse** | A core class that uses DI, with `php/reverse_di.php` undoing the injection: constructor parameters, `create()`/`createInstance()` arguments, autowired parameters and the `services.yml` arguments become `\Drupal::` calls. Training modules also get variants with only some services removed. | The original file, plus the original `services.yml` entry when it changed. |
+| **leave_alone** | A core class whose `\Drupal` calls must stay. | The unchanged file. |
+| **real** (eval only) | A core class that still has injectable `\Drupal` calls. | None; the checks decide. |
+| **smoke** (eval only) | One of the hand-written cases. | None; the checks decide. |
+
+Before an eval case is kept, its reference answer must pass the checks, or for real
+classes the original must build. That way the checks can judge it.
+
+Every prompt has the same parts:
+
+- the system prompt (`pipeline/prompt.py`);
+- the file;
+- the class's `services.yml` entry, if it is a service;
+- "facts" from the live container: the class type and how it gets services, the parent
+  constructor, inherited untyped properties, and the service ID and interface behind each
+  `\Drupal::` call.
+
+Training, generation, Featherless evals and the model card all use this prompt.
+
+## Smoke-test baseline (Featherless, thinking off)
+
+| Model | Bare prompt | With facts |
+|---|---|---|
+| Qwen3.5-4B | 1/9 | 3/9 |
+| Qwen3.5-9B | 0/9 | 3/9 |
+| Qwen3.8-27B | 4/9 | 9/9 |
+
+The facts make most of the difference. The small models mostly fail by forgetting to declare
+or assign properties, redeclaring parent properties, or getting plugin constructor arguments
+wrong. Those are the failures the fine-tune targets.
+
+## Layout
+
+```
+.drupalaibp/       OLI config (questions, hooks, handoff)
+.ddev/             config.finetune.yaml, commands/web/ft, commands/host/ft-gpu, ft-run
+ddev-gpu/          trainer service (copied into .ddev/ on GPU hosts)
+scripts/           OLI hooks: setup.sh (web), gpu-host-check.sh (host)
+php/               Drupal-side helpers: context, instantiate, reverse_di, aliases, bootstrap
+pipeline/          Python (stdlib only) for the web container: data, prompts, checks, eval
+train/             Python for the trainer: train, generate, push
+smoke/             the ft_smoke module with the 9 smoke cases
+config/            phpstan.neon
+```

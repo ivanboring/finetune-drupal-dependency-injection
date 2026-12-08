@@ -1,0 +1,35 @@
+# GPU service for training, eval generation and pushing to Hugging Face.
+# Installed into .ddev/ only on hosts with an NVIDIA GPU and the NVIDIA
+# Container Toolkit (by scripts/gpu-host-check.sh or `ddev ft-gpu`), so other
+# machines never download the ~11 GB image. Needs NVIDIA driver >= 570.26.
+services:
+  trainer:
+    container_name: ddev-${DDEV_SITENAME}-trainer
+    image: ${FT_TRAINER_IMAGE:-unsloth/unsloth:core}
+    user: "${DDEV_UID}:${DDEV_GID}"
+    command: ["sleep", "infinity"]
+    working_dir: /var/www/html
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    environment:
+      HOME: /var/www/html/.cache/trainer-home
+      HF_HOME: /var/www/html/.cache/huggingface
+      TRITON_CACHE_DIR: /var/www/html/.cache/triton
+      PYTHONUNBUFFERED: "1"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ${DDEV_APPROOT}:/var/www/html
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -1,0 +1,8 @@
+# PHPStan setup used by the checks. phpstan-drupal (extension + rules) is
+# loaded automatically through phpstan/extension-installer.
+parameters:
+  level: 2
+  tmpDir: ../.cache/phpstan
+  treatPhpDocTypesAsCertain: false
+  drupal:
+    drupal_root: ../web

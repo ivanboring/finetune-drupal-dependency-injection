@@ -1,0 +1,179 @@
+"""`ddev ft eval` and `ddev ft report`: score models on data/eval.jsonl.
+
+Two kinds of answers are scored with the same checks:
+  --model ID   a model served by Featherless (a base model, or your pushed fine-tune)
+  --run NAME   a trained run's runs/<run>/generations.jsonl (from `ddev ft-gpu generate`)
+
+Results go to runs/<run>/eval/ (results.jsonl, summary.json, summary.txt).
+"""
+
+import hashlib
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from . import checks, env, featherless, prompt
+from .paths import DATA, RUNS
+
+
+def _slug(text):
+    return "".join(c if c.isalnum() or c in "-." else "_" for c in text)
+
+
+def _cases(args):
+    path = DATA / "eval.jsonl"
+    if not path.is_file():
+        raise SystemExit("data/eval.jsonl is missing: run `ddev ft data` first.")
+    rows = [json.loads(line) for line in path.open() if line.strip()]
+    if args.sources:
+        rows = [r for r in rows if r["source"] in args.sources]
+    if args.limit:
+        rows = rows[: args.limit]
+    return rows
+
+
+def _resolve_run(name):
+    path = RUNS / name
+    if not path.exists():
+        raise SystemExit(f"Run not found: {path}")
+    return path.resolve()
+
+
+def run(args):
+    if args.base:
+        if not env.featherless_key():
+            print("No Featherless key: skipping the base-model eval.")
+            return
+        args.model = env.base_model()
+    if bool(args.model) == bool(args.run):
+        raise SystemExit("Pass either --model ID (Featherless), --base, or --run NAME (trained run).")
+    case_list = _cases(args)
+    if args.run:
+        run_dir = _resolve_run(args.run)
+        gen_path = run_dir / "generations.jsonl"
+        if not gen_path.is_file():
+            raise SystemExit(f"{gen_path} is missing: run `ddev ft-gpu generate --run {run_dir.name}` first.")
+        generations = {}
+        for line in gen_path.open():
+            if line.strip():
+                row = json.loads(line)
+                generations[row["id"]] = row
+        label = json.loads((run_dir / "run.json").read_text()).get("base_model", "") + " + LoRA" \
+            if (run_dir / "run.json").is_file() else run_dir.name
+    else:
+        run_dir = RUNS / f"eval-{_slug(args.model.split('/')[-1])}-{time.strftime('%Y%m%d-%H%M%S')}"
+        run_dir.mkdir(parents=True)
+        (run_dir / "run.json").write_text(json.dumps({"model": args.model, "served_by": "featherless",
+                                                     "variant": args.variant}, indent=2))
+        label = args.model
+    out_dir = run_dir / "eval"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Scoring {label} on {len(case_list)} eval cases → {out_dir}", flush=True)
+
+    def answers():
+        """Yield (case, reply) as answers become available."""
+        if args.run:
+            for case in case_list:
+                gen = generations.get(case["id"])
+                yield case, ({"text": gen["text"], "seconds": gen.get("seconds")} if gen else None)
+            return
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            futures = {pool.submit(featherless.chat, args.model, prompt.messages(c, args.variant)): c
+                       for c in case_list}
+            for future in as_completed(futures):
+                case = futures[future]
+                try:
+                    yield case, future.result()
+                except featherless.FeatherlessError as e:
+                    yield case, {"error": str(e)}
+
+    results = []
+    with (out_dir / "results.jsonl").open("w") as out:
+        for case, reply in answers():
+            workdir = out_dir / "work" / case["id"].replace("/", "__").replace("#", "_")
+            if reply is None:
+                result = {"passed": False, "failure": "missing: no generation for this case", "checks": {}}
+            elif "error" in reply:
+                result = {"passed": False, "failure": f"api: {reply['error']}", "checks": {}}
+            else:
+                workdir.mkdir(parents=True, exist_ok=True)
+                (workdir / "answer.md").write_text(reply["text"])
+                result = checks.score(case, reply["text"], workdir)
+            row = {"case": case["id"], "source": case["source"], "type": case["type"], "expect": case["expect"],
+                   "seconds": (reply or {}).get("seconds"), **result}
+            out.write(json.dumps(row) + "\n")
+            out.flush()
+            results.append(row)
+            mark = "✓" if row["passed"] else "✗"
+            print(f"{mark} {case['id']:<50} {row['failure'] or ''}"[:200], flush=True)
+
+    summary = summarize(results, label)
+    summary["eval_set"] = hashlib.sha256((DATA / "eval.jsonl").read_bytes()).hexdigest()[:12]
+    summary["variant"] = args.variant
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    (out_dir / "summary.txt").write_text(render(summary))
+    print("\n" + render(summary))
+
+
+def summarize(results, label):
+    def group(key):
+        out = {}
+        for r in results:
+            g = out.setdefault(r[key], {"passed": 0, "total": 0})
+            g["total"] += 1
+            g["passed"] += int(r["passed"])
+        return dict(sorted(out.items()))
+
+    failures = {}
+    for r in results:
+        if not r["passed"]:
+            name = (r["failure"] or "unknown").split(":")[0]
+            failures[name] = failures.get(name, 0) + 1
+    return {
+        "label": label,
+        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "total": len(results),
+        "passed": sum(r["passed"] for r in results),
+        "by_source": group("source"),
+        "by_type": group("type"),
+        "failures": dict(sorted(failures.items(), key=lambda kv: -kv[1])),
+    }
+
+
+def render(summary):
+    pct = lambda g: f"{g['passed']}/{g['total']} ({100 * g['passed'] / g['total']:.0f}%)" if g["total"] else "0/0"
+    lines = [f"{summary['label']}: {pct(summary)}"]
+    lines.append("  by source: " + ", ".join(f"{k} {pct(v)}" for k, v in summary["by_source"].items()))
+    lines.append("  by type:   " + ", ".join(f"{k} {pct(v)}" for k, v in summary["by_type"].items()))
+    if summary["failures"]:
+        lines.append("  first failing check: " + ", ".join(f"{k} {v}" for k, v in summary["failures"].items()))
+    return "\n".join(lines)
+
+
+def report(_args):
+    """All eval summaries, newest last."""
+    rows = []
+    for path in sorted(RUNS.glob("*/eval/summary.json")):
+        if path.parent.parent.is_symlink():
+            continue
+        summary = json.loads(path.read_text())
+        rows.append((summary.get("created", ""), path.parent.parent.name, summary))
+    if not rows:
+        print("No eval results yet: run `ddev ft eval --model ID` or `ddev ft eval --run latest`.")
+        return
+    sets = {summary.get("eval_set") for _, _, summary in rows}
+    if len(sets) > 1:
+        print("Note: these results come from different eval sets (see eval_set in summary.json); "
+              "compare runs on the same set.\n")
+    sources = sorted({s for _, _, summary in rows for s in summary["by_source"]})
+    header = f"{'run':<44} {'model':<36} {'all':>9} " + " ".join(f"{s:>12}" for s in sources)
+    print(header)
+    print("-" * len(header))
+    for _, name, summary in sorted(rows):
+        cells = []
+        for s in sources:
+            g = summary["by_source"].get(s)
+            cells.append(f"{g['passed']}/{g['total']}" if g else "-")
+        print(f"{name[:44]:<44} {summary['label'][:36]:<36} {summary['passed']:>4}/{summary['total']:<4} "
+              + " ".join(f"{c:>12}" for c in cells))
+    print("\nDetails: runs/<run>/eval/summary.txt and results.jsonl.")

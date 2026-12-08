@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+
+## Description: Fine-tune pipeline: setup, smoke, data, eval, report. Run `ddev ft help`.
+## Usage: ft <command> [options]
+## Example: ddev ft smoke\nddev ft eval --model Qwen/Qwen3.5-4B\nddev ft help
+
+set -euo pipefail
+cd /var/www/html
+exec python3 -m pipeline "$@"
