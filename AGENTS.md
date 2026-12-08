@@ -1,0 +1,173 @@
+# AGENTS.md
+
+This repo fine-tunes a small model for one Drupal 11 task: refactoring `\Drupal::` static
+service calls into dependency injection. The model is published to Hugging Face and served
+through Featherless. See `README.md` for what a user sees; this file covers working on
+the code.
+
+## Where code runs
+
+Nothing runs directly on the host except DDEV. The pipeline needs PHP and the Drupal site
+from the containers.
+
+| Where | What | Entry point |
+|---|---|---|
+| Host | OLI hooks, `ft-gpu` and `ft-run` wrappers | `scripts/gpu-host-check.sh`, `.ddev/commands/host/*` |
+| Web container (PHP 8.3, Python 3.13) | Drupal, PHPStan, the PHP helpers, and all Python in `pipeline/` | `ddev ft <cmd>` → `python3 -m pipeline <cmd>` |
+| Trainer container (`unsloth/unsloth:core`, GPU only) | `train/` | `ddev ft-gpu <cmd>` → `python -m train <cmd>` |
+
+Both containers mount the project at `/var/www/html`, so paths that cross into PHP helpers
+or JSON must use that prefix.
+
+## Layout
+
+```
+pipeline/   Python, stdlib only (the web container has no pip packages)
+  prompt.py     THE prompt builder: system prompt, facts, user message, answer format
+  cases.py      PHP file → case dict (code, services.yml entry, context, expect)
+  checks.py     scoring: format → lint → unchanged | class → methods_kept → phpstan → instantiate
+  data.py       `ft data`: corpus, module split, reverse transform, eval verification
+  evaluate.py   `ft eval` and `ft report`
+  smoke.py      `ft smoke` (Featherless models × prompt variants on the smoke cases)
+  php.py        subprocess wrappers for php/*.php, php -l and PHPStan
+  featherless.py, extract.py, env.py, paths.py, setup.py
+php/        Drupal-side helpers (boot Drupal and print JSON)
+  bootstrap.php   ft_bootstrap(): throwaway SQLite copy, classmap override, kernel boot
+  context.php     facts about a class (type, parent ctor, properties, service behind each call)
+  instantiate.php build a class as service / plugin / entity handler / via class_resolver
+  reverse_di.php  undo DI in a core class (produces training inputs); JSONL batch
+  aliases.php     type → service id map used by reverse_di.php for autowired params
+train/      GPU steps: sft.py (LoRA + merge), gen.py (eval generations), push.py (HF + card)
+smoke/      ft_smoke module with 9 hand-written cases (setup symlinks it into web/modules/custom)
+.drupalaibp/config.json   OLI questions, hooks, handoff (`scripts` is a symlink to ../scripts)
+ddev-gpu/   trainer compose file; copied into .ddev/ only on hosts with the NVIDIA runtime
+config/phpstan.neon
+```
+
+Generated and gitignored: `vendor/`, `web/`, `recipes/`, `.cache/`, `data/`, `runs/`, `logs/`,
+`.ddev/config.yaml`, and `.ddev/docker-compose.trainer.yaml`. Project DDEV settings belong in
+`.ddev/config.finetune.yaml`. The trainer service belongs in `ddev-gpu/`, not in its copy in `.ddev/`.
+
+## Rules
+
+- **Keep resource use low on machines without a GPU.**
+  - Never start the trainer or pull `unsloth/unsloth:core` (11 GB).
+  - Run steps one at a time.
+  - Use subsets: `ddev ft data --modules 6 --eval-limit 20`, and `--limit` or `--cases` for
+    evals. A full `ddev ft data` verifies up to 400 eval cases with PHPStan; leave it for the GPU box.
+- **Spend Featherless calls carefully.** Keep `--workers` at 2 (the plan's concurrency) and
+  use `--limit` while iterating.
+- **Secrets:**
+  - `FEATHERLESS` is in `.env`; `HF_TOKEN` and `FEATHERLESS_API_KEY` are in `.ddev/.env`.
+  - Never print, log or commit these files, or echo their values in commands.
+  - `env.featherless_key()` reads either variable name.
+- **Git:** commit on a branch when asked. Don't push or open pull requests; the maintainer
+  handles remotes.
+- **Eval checks stay mechanical:** lint, PHPStan and instantiation. Don't add LLM judges or
+  fuzzy scoring.
+
+## Invariants that are easy to break
+
+- **One prompt everywhere.** `pipeline/prompt.py` builds the messages for training data, Featherless
+  evals, `train/gen.py` and the model card. Changing `SYSTEM`, `facts()` or the answer format
+  changes the training distribution. When you do:
+  1. rebuild the data;
+  2. retrain;
+  3. expect older eval results to stop being comparable (`summary.json` records an `eval_set` hash).
+- **`train/` imports `pipeline.env` and `pipeline.prompt`,** so those two must stay stdlib-only
+  and run on the trainer image's Python. In `train/`, import heavy libraries (torch, unsloth,
+  transformers, datasets, huggingface_hub) inside functions, so `python3 -m train --help` works
+  without them.
+- **Split by module.** `data.module_split()` hashes module names (80/10/10), so no eval module
+  reaches training. If you change it or the corpus filter, regenerate everything.
+- **Answer format.** A full PHP file in a ```php block, plus, only for services whose entry
+  changed, the **entry** (not the whole file) under `services:` in a ```yaml block.
+  `checks.py` loads that YAML as an extra container file, which overrides the service definition.
+- **The context cache** (`.cache/context/<sha>.json`) is keyed by class, code and the contents
+  of `php/context.php`. If context output starts depending on anything else, add it to the key
+  in `cases._cached_context`.
+- **The check harness.** `ft_bootstrap()`:
+  1. copies `web/sites/default/files/.ht.sqlite`;
+  2. empties its `cache*` tables, so the container is rebuilt with the candidate class;
+  3. sets `FT_SQLITE` and `FT_EXTRA_SERVICES`, which the block that `pipeline/setup.py` appends
+     to `settings.php` reads.
+
+  Candidate classes are loaded with `$autoloader->addClassMap()` in place of the real file.
+  Don't write candidates into `web/`.
+- **PHPStan** can't analyse two files that declare the same class in one run. Batch distinct
+  classes, as `data.verify_eval` does. Baselines are compared as (identifier, message) multisets,
+  ignoring the `\Drupal` DI rule.
+- **PHP helper protocol:**
+  - The last stdout line is the JSON result. Batch modes (`reverse_di.php`, `context.php --batch`)
+    read JSON lines on stdin and write one JSON line per item.
+  - Report failures as `{"ok": false, "error": ...}`; `ft_guard_fatal()` turns fatals into JSON.
+  - Boot Drupal once per process. A boot costs seconds.
+- **reverse_di.php must skip rather than emit a broken input.** Skip with a reason string; the
+  reasons are counted in the `ft data` output. It prints with php-parser's format-preserving
+  printer, so the output keeps core's formatting. Clone nodes with `deepClone()` before reusing them.
+
+## Class types (context.php `ft_class_type`, checked in this order)
+
+1. `not_injectable`: implements EntityInterface, TypedDataInterface or StreamWrapperInterface.
+   Its `\Drupal` calls stay.
+2. `event_subscriber` / `service`: has a services.yml entry. Constructor arguments go in that entry.
+3. `hook`: has `#[Hook]` methods. It is an autowired service, so it takes constructor
+   parameters only, with no `create()` and no YAML.
+4. `entity_handler`: injects through `createInstance(ContainerInterface, EntityTypeInterface)`.
+   It is built through `entity_type.manager->createHandlerInstance()`.
+5. `plugin`: implements `ContainerFactoryPluginInterface`; `PluginBase::create()` autowires.
+6. `config_form`, `form`, `controller`: `FormBase::create()` and `ControllerBase::create()` autowire.
+7. `container_injection`, `plain`.
+
+If you add a type, update all four places together:
+
+- `context.php` (type and note);
+- `instantiate.php` (how to build it);
+- `reverse_di.php` (how its injection looks);
+- the rules in `prompt.SYSTEM`.
+
+## Verifying changes
+
+Run these inside DDEV (`ddev start` first). Each takes seconds to a few minutes.
+
+```bash
+# PHP helpers
+ddev exec php -l php/context.php
+ddev ft context smoke/module/ft_smoke/src/Plugin/Block/GreetingBlock.php
+ddev exec "php php/instantiate.php --class='Drupal\ft_smoke\NodeStats' --file=smoke/module/ft_smoke/src/NodeStats.php"
+echo '{"file": "/var/www/html/web/core/modules/ban/src/BanIpManager.php", "remove": "all", "seed": 1}' \
+  | ddev exec php php/reverse_di.php | jq -r '.ok, .reason, .code' | head -40
+ddev exec 'php php/aliases.php > .cache/aliases.json'   # refresh after installing modules
+
+# Python
+python3 -m py_compile pipeline/*.py train/*.py
+ddev ft data --modules 6 --eval-limit 20      # small end-to-end data build
+ddev ft eval --base --limit 5                 # uses Featherless
+ddev ft smoke --models Qwen/Qwen3.5-4B --variants context
+ddev exec python3 -m train --help             # trainer CLI parses; real runs need the GPU host
+```
+
+Good core classes for testing `reverse_di.php`, one per shape:
+
+| Class | Shape |
+|---|---|
+| `ban/src/BanIpManager.php` | service with arguments |
+| `image/src/Plugin/ImageEffect/AvifImageEffect.php` | `$instance = parent::create()` |
+| `system/src/Plugin/Block/SystemBrandingBlock.php` | autowired plugin |
+| `system/src/Form/SiteInformationForm.php` | config form passing parent services |
+| `node/src/Controller/NodeController.php` | controller |
+| `block/src/BlockListBuilder.php` | entity handler with `createInstance()` |
+| `block/src/Hook/BlockHooks.php` | hook class |
+
+Diff the `code` output against the original and check that the result still makes sense as
+code a person might have written.
+
+## Status
+
+- **Tested on this machine (no GPU):** setup, context, instantiate, reverse transform, a
+  `ft data` run on 6 modules, `ft eval` and `ft report` (Featherless), and `ft smoke`.
+- **Written but never run:** `train/` on a GPU, a full `ft data`, and an OLI install from a
+  fresh clone. Expect the first GPU run to need fixes to match the installed Unsloth and
+  transformers APIs.
+- **Smoke baseline with facts in the prompt:** Qwen3.5-4B 3/9, Qwen3.5-9B 3/9,
+  Qwen3.8-27B 9/9. Use these to tell harness failures from model failures.
