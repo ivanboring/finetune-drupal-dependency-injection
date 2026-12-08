@@ -4,16 +4,21 @@ Two kinds of answers are scored with the same checks:
   --model ID   a model served by Featherless (a base model, or your pushed fine-tune)
   --run NAME   a trained run's runs/<run>/generations.jsonl (from `ddev ft-gpu generate`)
 
+--skill FILE adds a skill document (such as skills/drupal-di/SKILL.md) to the system prompt
+of a --model/--base eval, so "base model + skill" can be compared with the fine-tune. Only
+evals use it; training data keeps the plain prompt.
+
 Results go to runs/<run>/eval/ (results.jsonl, summary.json, summary.txt).
 """
 
 import hashlib
 import json
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import checks, env, featherless, prompt
-from .paths import DATA, RUNS
+from .paths import DATA, ROOT, RUNS
 
 
 def _slug(text):
@@ -32,6 +37,29 @@ def _cases(args):
     return rows
 
 
+def _skill(path):
+    """(name, text) of a skill file, without its YAML front matter."""
+    file = Path(path)
+    if not file.is_absolute():
+        file = ROOT / file
+    if not file.is_file():
+        raise SystemExit(f"Skill file not found: {path}")
+    text = file.read_text()
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            text = text[end + 4:]
+    name = file.parent.name if file.name == "SKILL.md" else file.stem
+    return name, text.strip()
+
+
+def _messages(case, variant, skill_text):
+    msgs = prompt.messages(case, variant)
+    if skill_text:
+        msgs[0] = {**msgs[0], "content": msgs[0]["content"] + "\n\n" + skill_text}
+    return msgs
+
+
 def _resolve_run(name):
     path = RUNS / name
     if not path.exists():
@@ -48,6 +76,9 @@ def run(args):
         args.model = env.base_model()
     if bool(args.model) == bool(args.run):
         raise SystemExit("Pass either --model ID (Featherless), --base, or --run NAME (trained run).")
+    if args.skill and args.run:
+        raise SystemExit("--skill works with --model or --base: a trained run's answers are already generated.")
+    skill_name, skill_text = _skill(args.skill) if args.skill else (None, None)
     case_list = _cases(args)
     if args.run:
         run_dir = _resolve_run(args.run)
@@ -62,11 +93,12 @@ def run(args):
         label = json.loads((run_dir / "run.json").read_text()).get("base_model", "") + " + LoRA" \
             if (run_dir / "run.json").is_file() else run_dir.name
     else:
-        run_dir = RUNS / f"eval-{_slug(args.model.split('/')[-1])}-{time.strftime('%Y%m%d-%H%M%S')}"
+        suffix = f"-skill-{_slug(skill_name)}" if skill_name else ""
+        run_dir = RUNS / f"eval-{_slug(args.model.split('/')[-1])}{suffix}-{time.strftime('%Y%m%d-%H%M%S')}"
         run_dir.mkdir(parents=True)
         (run_dir / "run.json").write_text(json.dumps({"model": args.model, "served_by": args.provider,
-                                                     "variant": args.variant}, indent=2))
-        label = args.model
+                                                     "variant": args.variant, "skill": args.skill}, indent=2))
+        label = f"{args.model} + skill {skill_name}" if skill_name else args.model
     out_dir = run_dir / "eval"
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"Scoring {label} on {len(case_list)} eval cases → {out_dir}", flush=True)
@@ -79,7 +111,7 @@ def run(args):
                 yield case, ({"text": gen["text"], "seconds": gen.get("seconds")} if gen else None)
             return
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            futures = {pool.submit(featherless.chat, args.model, prompt.messages(c, args.variant),
+            futures = {pool.submit(featherless.chat, args.model, _messages(c, args.variant, skill_text),
                                    provider=args.provider): c
                        for c in case_list}
             for future in as_completed(futures):
@@ -112,6 +144,7 @@ def run(args):
     summary = summarize(results, label)
     summary["eval_set"] = hashlib.sha256((DATA / "eval.jsonl").read_bytes()).hexdigest()[:12]
     summary["variant"] = args.variant
+    summary["skill"] = skill_name
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     (out_dir / "summary.txt").write_text(render(summary))
     print("\n" + render(summary))

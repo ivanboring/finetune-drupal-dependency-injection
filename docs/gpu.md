@@ -12,7 +12,7 @@ To train without a GPU, see the [Fireworks track](fireworks.md). To use a finish
 | [2. Get your accounts and keys](#2-get-your-accounts-and-keys) | browser | minutes |
 | [3. Install](#3-install) | GPU machine | 10–20 min |
 | [4. Build the training data](#4-build-the-training-data) | GPU machine | up to an hour |
-| [5. Score the base model](#5-score-the-base-model) | GPU machine + Featherless | 15–60 min |
+| [5. Score the base model](#5-score-the-base-model) (plain and with a skill) | GPU machine + Featherless | 30–120 min |
 | [6. Train](#6-train) | GPU machine | about 1 h (4B) |
 | [7. Evaluate](#7-evaluate) | GPU machine | 1–2 h (4B) |
 | [8. Push to Hugging Face](#8-push-to-hugging-face) | GPU machine | minutes |
@@ -168,6 +168,21 @@ Every answer is checked mechanically, with no LLM judging:
 4. PHPStan must find no errors beyond those in the original file.
 5. The class must build from Drupal's real container: as a service, through its plugin
    manager or entity type, or through the class resolver.
+
+### Compare with the base model plus a skill
+
+Could a better prompt do the job without fine-tuning? `skills/drupal-di/SKILL.md` is a guide to
+dependency injection in Drupal, written as an agent skill: the class types, the usual mistakes
+and the common `\Drupal` calls with the service to inject. Score the base model with it added
+to the system prompt:
+
+```bash
+ddev ft eval --base --skill skills/drupal-di/SKILL.md
+```
+
+`ddev ft report` then shows it as a third row, `<base model> + skill drupal-di`, next to the
+plain base model and the fine-tune. The skill is only added for this eval; the training data
+uses the plain prompt. To try your own skill, pass its file to `--skill`.
 
 ## 6. Train
 

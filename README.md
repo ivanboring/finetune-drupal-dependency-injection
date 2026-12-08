@@ -96,6 +96,7 @@ Run `ddev ft help` and `ddev ft-gpu --help` for every option.
 | `ddev ft smoke` | Score Featherless models on the 9 hand-written cases in `smoke/`. |
 | `ddev ft data` | Build `data/train.jsonl`, `val.jsonl` and `eval.jsonl` from Drupal core. Pass `--modules 6` for a quick test. |
 | `ddev ft eval --base` | Score `FT_BASE_MODEL` via Featherless. |
+| `ddev ft eval --base --skill skills/drupal-di/SKILL.md` | The same, with a DI skill added to the system prompt: the "just prompt it" comparison. |
 | `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. |
 | `ddev ft eval --run latest` | Score a trained run's generations. |
 | `ddev ft report` | Table of all eval results. |
@@ -171,6 +172,7 @@ php/               Drupal-side helpers: context, instantiate, reverse_di, aliase
 pipeline/          Python (stdlib only) for the web container: data, prompts, checks, eval
 train/             Python for the trainer: train, generate, push
 fwtrain/           Python for the Fireworks track: train, download, merge (runs in its own venv)
+skills/            drupal-di/SKILL.md: a DI guide as an agent skill, for the base + skill comparison
 docs/              GitHub Pages: OpenCode usage, the GPU track and the Fireworks track
 smoke/             the ft_smoke module with the 9 smoke cases
 config/            phpstan.neon

@@ -18,6 +18,8 @@ ddev ft doctor
 ddev ft data
 # The base model's score on the same eval set, for comparison (needs the Featherless key).
 ddev ft eval --base || echo "Base-model eval failed; continuing."
+# The base model with the DI skill in its prompt: can prompting alone match the fine-tune?
+ddev ft eval --base --skill skills/drupal-di/SKILL.md || echo "Base-model + skill eval failed; continuing."
 
 if [[ "$track" == "fireworks" ]]; then
   # Training runs on Fireworks; this process drives it, so keep it running.

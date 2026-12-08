@@ -13,7 +13,7 @@ model, see [Use it in OpenCode](index.md#use-it-in-opencode).
 | [2. Get your accounts and keys](#2-get-your-accounts-and-keys) | browser | minutes |
 | [3. Install](#3-install) | your machine | 15–30 min |
 | [4. Build the training data](#4-build-the-training-data) | your machine | up to a few hours |
-| [5. Score the base model](#5-score-the-base-model) | your machine + Featherless | 15–60 min |
+| [5. Score the base model](#5-score-the-base-model) (plain and with a skill) | your machine + Featherless | 30–120 min |
 | [6. Train on Fireworks](#6-train-on-fireworks) | Fireworks, driven from your machine | about an hour or more |
 | [7. Download and merge](#7-download-and-merge) | your machine | 15–30 min |
 | [8. Push to Hugging Face](#8-push-to-hugging-face) | your machine | minutes |
@@ -109,6 +109,21 @@ ddev ft eval --base
 This scores `FT_BASE_MODEL` on the eval cases through Featherless, with the same mechanical
 checks used for the fine-tune: a complete PHP file, `php -l`, phpstan-drupal, no new PHPStan
 errors, and the class must build from Drupal's container.
+
+### Compare with the base model plus a skill
+
+Could a better prompt do the job without fine-tuning? `skills/drupal-di/SKILL.md` is a guide to
+dependency injection in Drupal, written as an agent skill: the class types, the usual mistakes
+and the common `\Drupal` calls with the service to inject. Score the base model with it added
+to the system prompt:
+
+```bash
+ddev ft eval --base --skill skills/drupal-di/SKILL.md
+```
+
+`ddev ft report` then shows it as a third row, `<base model> + skill drupal-di`, next to the
+plain base model and the fine-tune. The skill is only added for this eval; the training data
+uses the plain prompt. To try your own skill, pass its file to `--skill`.
 
 ## 6. Train on Fireworks
 

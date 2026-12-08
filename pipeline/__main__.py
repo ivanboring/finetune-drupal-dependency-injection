@@ -19,6 +19,7 @@ HELP = """Fine-tune pipeline commands (run with `ddev ft <command>`):
   eval               Score a model on data/eval.jsonl.
                        --model ID (served by Featherless)   --base (FT_BASE_MODEL on Featherless)
                        --provider fireworks (with --model accounts/<account>/models/<id>)
+                       --skill skills/drupal-di/SKILL.md (base model + skill, for comparison)
                        --run NAME|latest (a trained run)
                        --workers 2   --limit N   --sources reverse real smoke leave_alone
   report             Table of every eval result so far.
@@ -103,6 +104,7 @@ def main(argv=None):
     p.add_argument("--run")
     p.add_argument("--base", action="store_true", help="the FT_BASE_MODEL via Featherless (skipped without a key)")
     p.add_argument("--provider", default="featherless", choices=["featherless", "fireworks"])
+    p.add_argument("--skill", help="add a skill file to the system prompt, e.g. skills/drupal-di/SKILL.md")
     p.add_argument("--variant", default="context", choices=["bare", "context"])
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--limit", type=int, default=0)

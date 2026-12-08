@@ -43,6 +43,7 @@ train/      GPU steps: sft.py (LoRA + merge), gen.py (eval generations), push.py
 fwtrain/    Fireworks track: steps.py (train on Fireworks, firectl download, CPU merge, push via train/push.py).
             Uses pip packages from its venv (scripts/fireworks-setup.sh); import them inside functions.
 docs/       GitHub Pages guide (index.md), GPU machine to OpenCode
+skills/     drupal-di/SKILL.md, appended to the system prompt by `ft eval --skill` (evals only, never training)
 smoke/      ft_smoke module with 9 hand-written cases (setup symlinks it into web/modules/custom)
 .drupalaibp/config.json   OLI questions, hooks, handoff (`scripts` is a symlink to ../scripts)
 ddev-gpu/   trainer compose file; copied into .ddev/ only on hosts with the NVIDIA runtime
