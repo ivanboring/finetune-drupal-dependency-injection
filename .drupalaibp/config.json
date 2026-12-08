@@ -4,7 +4,7 @@
   "ddev_project_type": "php",
   "docroot": "web",
   "is_drupal": false,
-  "agents": [],
+  "agents": ["opencode"],
   "composer_stability": "stable",
   "questions": [
     {
@@ -34,7 +34,7 @@
     },
     {
       "env": "FEATHERLESS_API_KEY",
-      "label": "Featherless API key for baseline evals (optional; stored in .ddev/.env)",
+      "label": "Featherless API key for evals and for OpenCode (optional; stored in .ddev/.env)",
       "type": "password"
     }
   ],
@@ -51,6 +51,7 @@
     "Next steps:",
     "  ddev ft smoke      score base models on the smoke-test cases (needs FEATHERLESS_API_KEY)",
     "  ddev ft-run        build data, train on the GPU, evaluate, report and push",
+    "  ddev opencode      try the fine-tuned model on Featherless (needs FEATHERLESS_API_KEY)",
     "  ddev ft help       every pipeline command"
   ]
 }

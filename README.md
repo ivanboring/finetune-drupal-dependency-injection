@@ -2,7 +2,8 @@
 
 Fine-tune a small model for one Drupal coding task: refactoring `\Drupal::` static
 service calls into dependency injection. The result is pushed to Hugging Face and served
-through [Featherless](https://featherless.ai).
+through [Featherless](https://featherless.ai). The step-by-step guide, from renting a GPU to using
+the model in OpenCode, is in [`docs/index.md`](docs/index.md) (published with GitHub Pages).
 
 - **In scope:** plugins, forms, config forms, controllers, services, event subscribers,
   entity handlers and hook classes get their services injected.
@@ -18,7 +19,17 @@ through [Featherless](https://featherless.ai).
 ## Install
 
 The repository installs with the [One Line Installer](https://project.pages.drupalcode.org/one_line_installer/)
-(OLI). OLI reads `.drupalaibp/config.json` and asks for:
+(OLI):
+
+```bash
+bash <(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/finetune-drupal-dependency-injection.git
+```
+
+On a fresh Linux machine (Ubuntu 20.04+, Debian 11+, Fedora 38+ or RHEL 9+), OLI installs
+Docker, DDEV and git itself; it needs `sudo` and internet access. Add `--ref <branch>` to
+install a branch.
+
+OLI reads `.drupalaibp/config.json` and asks for:
 
 | Setting | What it is for |
 |---|---|
@@ -80,6 +91,7 @@ Run `ddev ft help` and `ddev ft-gpu --help` for every option.
 | `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. |
 | `ddev ft eval --run latest` | Score a trained run's generations. |
 | `ddev ft report` | Table of all eval results. |
+| `ddev ft opencode` | Write `.opencode/opencode.json` so `ddev opencode` runs the models on Featherless. Setup runs it. |
 
 **Trainer container (`ddev ft-gpu ...`):**
 

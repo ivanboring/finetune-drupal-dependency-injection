@@ -30,6 +30,7 @@ pipeline/   Python, stdlib only (the web container has no pip packages)
   evaluate.py   `ft eval` and `ft report`
   smoke.py      `ft smoke` (Featherless models × prompt variants on the smoke cases)
   php.py        subprocess wrappers for php/*.php, php -l and PHPStan
+  opencode.py   `ft opencode`: .opencode/opencode.json for `ddev opencode` (setup.sh runs it)
   featherless.py, extract.py, env.py, paths.py, setup.py
 php/        Drupal-side helpers (boot Drupal and print JSON)
   bootstrap.php   ft_bootstrap(): throwaway SQLite copy, classmap override, kernel boot
@@ -38,6 +39,7 @@ php/        Drupal-side helpers (boot Drupal and print JSON)
   reverse_di.php  undo DI in a core class (produces training inputs); JSONL batch
   aliases.php     type → service id map used by reverse_di.php for autowired params
 train/      GPU steps: sft.py (LoRA + merge), gen.py (eval generations), push.py (HF + card)
+docs/       GitHub Pages guide (index.md), GPU machine to OpenCode
 smoke/      ft_smoke module with 9 hand-written cases (setup symlinks it into web/modules/custom)
 .drupalaibp/config.json   OLI questions, hooks, handoff (`scripts` is a symlink to ../scripts)
 ddev-gpu/   trainer compose file; copied into .ddev/ only on hosts with the NVIDIA runtime

@@ -21,6 +21,7 @@ HELP = """Fine-tune pipeline commands (run with `ddev ft <command>`):
                        --run NAME|latest (a trained run)
                        --workers 2   --limit N   --sources reverse real smoke leave_alone
   report             Table of every eval result so far.
+  opencode           Write .opencode/opencode.json so `ddev opencode` uses the models on Featherless.
 
 GPU steps run in the trainer service: `ddev ft-gpu help`.
 Everything end to end: `ddev ft-run`.
@@ -95,6 +96,7 @@ def main(argv=None):
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--sources", nargs="+", choices=["reverse", "real", "smoke", "leave_alone"])
     sub.add_parser("report")
+    sub.add_parser("opencode")
     args = parser.parse_args(argv)
 
     if args.command in (None, "help"):
@@ -120,6 +122,9 @@ def main(argv=None):
     elif args.command == "report":
         from . import evaluate
         evaluate.report(args)
+    elif args.command == "opencode":
+        from . import opencode
+        opencode.run(args)
 
 
 if __name__ == "__main__":

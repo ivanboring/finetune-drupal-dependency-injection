@@ -9,3 +9,6 @@ composer install --no-interaction --no-progress
 
 echo "→ Installing the SQLite check site and the smoke-test module..."
 python3 -m pipeline setup
+
+echo "→ Pointing OpenCode at the models on Featherless..."
+python3 -m pipeline opencode
