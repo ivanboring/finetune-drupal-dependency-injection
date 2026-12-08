@@ -132,6 +132,12 @@ scored on a module it trained on. The command writes:
 - `data/eval.jsonl`: the held-out cases;
 - `data/stats.json`: how many examples of each kind.
 
+Near the end, expect many lines like `dropped views/ViewsForm#... (reverse): instantiate: TypeError ...`.
+These aren't errors. Before an eval case is kept, the pipeline checks that the case can be
+judged fairly. It drops abstract classes, classes the SQLite check site can't build, and core
+files that fail the checks themselves. Expect roughly 70% of candidates to be kept; it stops
+once it has 200.
+
 For a quick test first, run `ddev ft data --modules 6 --eval-limit 20`.
 
 ## 5. Score the base model
