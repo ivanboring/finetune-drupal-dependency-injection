@@ -15,6 +15,7 @@ from the containers.
 | Host | OLI hooks, `ft-gpu` and `ft-run` wrappers | `scripts/gpu-host-check.sh`, `.ddev/commands/host/*` |
 | Web container (PHP 8.3, Python 3.13) | Drupal, PHPStan, the PHP helpers, and all Python in `pipeline/` | `ddev ft <cmd>` → `python3 -m pipeline <cmd>` |
 | Trainer container (`unsloth/unsloth:core`, GPU only) | `train/` | `ddev ft-gpu <cmd>` → `python -m train <cmd>` |
+| Web container, `.cache/fireworks-venv` (Fireworks track) | `fwtrain/` | `ddev ft-fw <cmd>` → `<venv>/bin/python -m fwtrain <cmd>` |
 
 Both containers mount the project at `/var/www/html`, so paths that cross into PHP helpers
 or JSON must use that prefix.
@@ -39,6 +40,8 @@ php/        Drupal-side helpers (boot Drupal and print JSON)
   reverse_di.php  undo DI in a core class (produces training inputs); JSONL batch
   aliases.php     type → service id map used by reverse_di.php for autowired params
 train/      GPU steps: sft.py (LoRA + merge), gen.py (eval generations), push.py (HF + card)
+fwtrain/    Fireworks track: steps.py (train on Fireworks, firectl download, CPU merge, push via train/push.py).
+            Uses pip packages from its venv (scripts/fireworks-setup.sh); import them inside functions.
 docs/       GitHub Pages guide (index.md), GPU machine to OpenCode
 smoke/      ft_smoke module with 9 hand-written cases (setup symlinks it into web/modules/custom)
 .drupalaibp/config.json   OLI questions, hooks, handoff (`scripts` is a symlink to ../scripts)
@@ -56,11 +59,14 @@ Generated and gitignored: `vendor/`, `web/`, `recipes/`, `.cache/`, `data/`, `ru
   - Never start the trainer or pull `unsloth/unsloth:core` (11 GB).
   - Run steps one at a time.
   - Use subsets: `ddev ft data --modules 6 --eval-limit 20`, and `--limit` or `--cases` for
-    evals. A full `ddev ft data` verifies up to 400 eval cases with PHPStan; leave it for the GPU box.
+    evals. A full `ddev ft data` verifies up to 400 eval cases with PHPStan; leave it for the GPU box
+    (or, on the Fireworks track, a machine the user is happy to keep busy).
+- **Fireworks costs money per GPU-hour.** Never run `ddev ft-fw train` or create a Fireworks
+  deployment without the user asking; delete deployments when an eval ends.
 - **Spend Featherless calls carefully.** Keep `--workers` at 2 (the plan's concurrency) and
   use `--limit` while iterating.
 - **Secrets:**
-  - `FEATHERLESS` is in `.env`; `HF_TOKEN` and `FEATHERLESS_API_KEY` are in `.ddev/.env`.
+  - `FEATHERLESS` is in `.env`; `HF_TOKEN`, `FEATHERLESS_API_KEY` and `FIREWORKS_API_KEY` are in `.ddev/.env`.
   - Never print, log or commit these files, or echo their values in commands.
   - `env.featherless_key()` reads either variable name.
 - **Git:** commit on a branch when asked. Don't push or open pull requests; the maintainer
@@ -168,8 +174,12 @@ code a person might have written.
 
 - **Tested on this machine (no GPU):** setup, context, instantiate, reverse transform, a
   `ft data` run on 6 modules, `ft eval` and `ft report` (Featherless), and `ft smoke`.
-- **Written but never run:** `train/` on a GPU, a full `ft data`, and an OLI install from a
-  fresh clone. Expect the first GPU run to need fixes to match the installed Unsloth and
-  transformers APIs.
+- **Run on a Lambda GPU host (Ubuntu 24.04):** an OLI install from a fresh clone, a full
+  `ft data` (650 train examples, 50 more too long), and the start of `ft-gpu train`, which
+  needed `warmup_ratio` replaced for transformers 5.18.
+- **Written but never run:** the rest of `train/` (generate, push), `ft opencode` against a real
+  OpenCode, and all of the Fireworks track (`fwtrain/`, `scripts/fireworks-setup.sh`,
+  `--provider fireworks`). The cookbook's `Config` fields and the `firectl` download layout come
+  from Fireworks' docs, not a run.
 - **Smoke baseline with facts in the prompt:** Qwen3.5-4B 3/9, Qwen3.5-9B 3/9,
   Qwen3.8-27B 9/9. Use these to tell harness failures from model failures.

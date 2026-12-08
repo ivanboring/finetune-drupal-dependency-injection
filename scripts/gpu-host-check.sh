@@ -7,6 +7,13 @@ set -uo pipefail
 say()  { printf '%s\n' "$*"; }
 warn() { printf '⚠ %s\n' "$*"; }
 
+# Host hooks don't get the installer's answers as variables; read the track from .ddev/.env.
+track="$(grep -E '^FT_TRACK=' .ddev/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' ")"
+if [[ "$track" == "fireworks" ]]; then
+  say "Fireworks track: training runs on Fireworks AI, so this machine needs no GPU."
+  exit 0
+fi
+
 if ! command -v nvidia-smi >/dev/null 2>&1; then
   warn "No NVIDIA GPU driver found (nvidia-smi missing). Data generation and evals"
   warn "will work, but training (ddev ft-gpu) needs a machine with an NVIDIA GPU."

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-## Description: Run the whole pipeline: checks, data, train, eval, report, push.
+## Description: Run the whole pipeline: checks, data, train (GPU or Fireworks, per FT_TRACK), eval, report, push.
 ## Usage: ft-run [--skip-push]
 ## Example: ddev ft-run\nddev ft-run --skip-push
 
@@ -12,10 +12,26 @@ for arg in "$@"; do
   [[ "$arg" == "--skip-push" ]] && skip_push=1
 done
 
+track="$(grep -E '^FT_TRACK=' .ddev/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' ")"
+
 ddev ft doctor
 ddev ft data
 # The base model's score on the same eval set, for comparison (needs the Featherless key).
 ddev ft eval --base || echo "Base-model eval failed; continuing."
+
+if [[ "$track" == "fireworks" ]]; then
+  # Training runs on Fireworks; this process drives it, so keep it running.
+  ddev ft-fw train
+  ddev ft-fw download --run latest
+  ddev ft-fw merge --run latest
+  ddev ft report
+  if [[ $skip_push -eq 0 ]]; then
+    ddev ft-fw push --run latest
+  fi
+  echo "Score the fine-tune once it's served: see 'Evaluate' in docs/fireworks.md."
+  exit 0
+fi
+
 ddev ft-gpu train
 ddev ft-gpu generate --run latest
 ddev ft eval --run latest

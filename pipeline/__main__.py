@@ -18,6 +18,7 @@ HELP = """Fine-tune pipeline commands (run with `ddev ft <command>`):
                        --modules N (quick test on a few modules)   --eval-limit 200
   eval               Score a model on data/eval.jsonl.
                        --model ID (served by Featherless)   --base (FT_BASE_MODEL on Featherless)
+                       --provider fireworks (with --model accounts/<account>/models/<id>)
                        --run NAME|latest (a trained run)
                        --workers 2   --limit N   --sources reverse real smoke leave_alone
   report             Table of every eval result so far.
@@ -43,14 +44,24 @@ def doctor(_args):
     rows = [
         ("vendor/ installed", (ROOT / "vendor" / "autoload.php").is_file(), "run `ddev composer install`"),
         ("check site installed", BASE_DB.is_file(), "run `ddev ft setup`"),
+        ("track", True, env.track()),
         ("base model", True, env.base_model()),
         ("Featherless key", bool(env.featherless_key()), "set FEATHERLESS_API_KEY in .ddev/.env (needed for smoke/baselines)"),
         ("Hugging Face token", bool(os.environ.get("HF_TOKEN")), "set HF_TOKEN in .ddev/.env (needed to push)"),
         ("Hugging Face repo", bool(os.environ.get("FT_HF_REPO")), "set FT_HF_REPO in .ddev/.env (needed to push)"),
     ]
+    if env.track() == "fireworks":
+        rows += [
+            ("Fireworks base model", env.base_model() in env.FIREWORKS_MODELS,
+             "Fireworks can't fine-tune it; set FT_BASE_MODEL to " + " or ".join(env.FIREWORKS_MODELS)),
+            ("Fireworks key", bool(env.fireworks_key()), "set FIREWORKS_API_KEY in .ddev/.env"),
+            ("Fireworks account", bool(os.environ.get("FIREWORKS_ACCOUNT_ID")), "set FIREWORKS_ACCOUNT_ID in .ddev/.env"),
+            ("Fireworks environment", (ROOT / ".cache" / "fireworks-venv" / "bin" / "python").is_file(),
+             "run `ddev ft-fw setup`"),
+        ]
     bad = 0
     for name, ok, hint in rows:
-        print(f"{'✓' if ok else '✗'} {name}: {hint if not ok or name == 'base model' else 'ok'}")
+        print(f"{'✓' if ok else '✗'} {name}: {hint if not ok or name in ('track', 'base model') else 'ok'}")
         bad += 0 if ok else 1
     if not rows[0][1] or not rows[1][1]:
         sys.exit(1)
@@ -91,6 +102,7 @@ def main(argv=None):
     p.add_argument("--model")
     p.add_argument("--run")
     p.add_argument("--base", action="store_true", help="the FT_BASE_MODEL via Featherless (skipped without a key)")
+    p.add_argument("--provider", default="featherless", choices=["featherless", "fireworks"])
     p.add_argument("--variant", default="context", choices=["bare", "context"])
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--limit", type=int, default=0)

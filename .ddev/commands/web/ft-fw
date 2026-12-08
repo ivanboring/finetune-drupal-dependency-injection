@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+
+## Description: Fireworks track: fine-tune on Fireworks AI, then download, merge and push. Run `ddev ft-fw help`.
+## Usage: ft-fw <setup|train|download|merge|push|firectl|help> [options]
+## Example: ddev ft-fw train\nddev ft-fw download\nddev ft-fw merge\nddev ft-fw push\nddev ft-fw firectl whoami
+
+set -euo pipefail
+cd /var/www/html
+VENV=.cache/fireworks-venv
+
+case "${1:-help}" in
+  help|-h|--help)
+    exec python3 -m fwtrain --help ;;
+  setup)
+    exec bash scripts/fireworks-setup.sh ;;
+esac
+
+if [[ ! -x "$VENV/bin/python" ]]; then
+  echo "The Fireworks environment isn't installed yet; installing it first..."
+  bash scripts/fireworks-setup.sh
+fi
+exec "$VENV/bin/python" -m fwtrain "$@"

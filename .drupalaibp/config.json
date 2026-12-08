@@ -8,8 +8,15 @@
   "composer_stability": "stable",
   "questions": [
     {
+      "env": "FT_TRACK",
+      "label": "Where to train: gpu (this machine's NVIDIA GPU) or fireworks (Fireworks AI, no GPU needed)",
+      "type": "single-select-options",
+      "select_options": ["gpu", "fireworks"],
+      "default": "gpu"
+    },
+    {
       "env": "FT_BASE_MODEL",
-      "label": "Base model to fine-tune (change later in .ddev/.env or with --model)",
+      "label": "Base model to fine-tune (Fireworks track: Qwen/Qwen3-4B-Instruct-2507; change later in .ddev/.env)",
       "type": "single-select-options",
       "select_options": ["Qwen/Qwen3.5-4B", "Qwen/Qwen3.5-9B", "google/gemma-4-E4B-it", "Qwen/Qwen3-4B-Instruct-2507"],
       "default": "Qwen/Qwen3.5-4B"
@@ -36,6 +43,17 @@
       "env": "FEATHERLESS_API_KEY",
       "label": "Featherless API key for evals and for OpenCode (optional; stored in .ddev/.env)",
       "type": "password"
+    },
+    {
+      "env": "FIREWORKS_API_KEY",
+      "label": "Fireworks API key (Fireworks track only; stored in .ddev/.env)",
+      "type": "password"
+    },
+    {
+      "env": "FIREWORKS_ACCOUNT_ID",
+      "label": "Fireworks account ID, shown in the Fireworks dashboard (Fireworks track only)",
+      "type": "text",
+      "default": ""
     }
   ],
   "hooks": {
@@ -50,7 +68,7 @@
   "append_welcome_text": [
     "Next steps:",
     "  ddev ft smoke      score base models on the smoke-test cases (needs FEATHERLESS_API_KEY)",
-    "  ddev ft-run        build data, train on the GPU, evaluate, report and push",
+    "  ddev ft-run        build data, train (GPU or Fireworks, per FT_TRACK), evaluate, report and push",
     "  ddev opencode      try the fine-tuned model on Featherless (needs FEATHERLESS_API_KEY)",
     "  ddev ft help       every pipeline command"
   ]

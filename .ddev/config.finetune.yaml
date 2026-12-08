@@ -4,4 +4,5 @@ php_version: "8.3"
 docroot: web
 # The pipeline uses its own SQLite check site; no MariaDB needed.
 omit_containers: [db]
-webimage_extra_packages: [python3, sqlite3]
+# python3-venv: the Fireworks track's tools live in a virtualenv (scripts/fireworks-setup.sh).
+webimage_extra_packages: [python3, python3-venv, sqlite3]

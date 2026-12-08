@@ -36,11 +36,13 @@ OLI reads `.drupalaibp/config.json` and asks for:
 
 | Setting | What it is for |
 |---|---|
+| `FT_TRACK` | Where training runs: `gpu` (a local NVIDIA GPU, the default) or `fireworks` ([Fireworks AI](https://fireworks.ai), no GPU needed). See [the docs](docs/index.md#train-your-own-model). |
 | `FT_BASE_MODEL` | Base model to fine-tune. Choose from Qwen3.5-4B (default), Qwen3.5-9B, Gemma 4 E4B or Qwen3-4B-Instruct-2507. `--model` overrides it per command. |
 | `HF_TOKEN` | Hugging Face token. Needs write access to push the model. |
 | `FT_HF_REPO` | Hugging Face repo to push to, for example `you/drupal-di-qwen3.5-4b`. |
 | `FT_HF_PRIVATE` | Make the Hugging Face repo private (`true`/`false`). |
 | `FEATHERLESS_API_KEY` | Featherless key. Used to score base models and your pushed model. |
+| `FIREWORKS_API_KEY`, `FIREWORKS_ACCOUNT_ID` | Fireworks track only. The track can fine-tune Qwen3-4B-Instruct-2507, Qwen3-4B or Qwen3-8B, not Qwen3.5. |
 
 The answers are saved in `.ddev/.env`, which is gitignored.
 
@@ -77,6 +79,9 @@ ddev ft-run              # data → base-model eval → train → generate → e
 ddev ft-run --skip-push
 ```
 
+On the Fireworks track, `ft-run` runs data → base-model eval → `ft-fw train` → download →
+merge → report → push. The fine-tune is scored once it's served; see `docs/fireworks.md`.
+
 ## Commands
 
 Run `ddev ft help` and `ddev ft-gpu --help` for every option.
@@ -104,6 +109,18 @@ Run `ddev ft help` and `ddev ft-gpu --help` for every option.
 | `ddev ft-gpu generate` | Answer `data/eval.jsonl` with `runs/latest/merged`. |
 | `ddev ft-gpu push` | Upload the merged 16-bit model and a model card to `FT_HF_REPO`. |
 | `ddev ft-gpu shell` | Open a shell in the trainer. |
+
+**Fireworks track (`ddev ft-fw ...`, web container, its own virtualenv):**
+
+| Command | What it does |
+|---|---|
+| `ddev ft-fw setup` | Install `.cache/fireworks-venv` (Fireworks cookbook, CPU torch, transformers, peft) and `firectl`. Setup runs it when `FT_TRACK=fireworks`. |
+| `ddev ft-fw train` | LoRA fine-tune `FT_BASE_MODEL` on Fireworks. Drives the run: keep it running. |
+| `ddev ft-fw download` | Download the trained adapter to `runs/<run>/lora`. |
+| `ddev ft-fw merge` | Merge it into the base model on the CPU, into `runs/<run>/merged`. |
+| `ddev ft-fw push` | Same as `ddev ft-gpu push`. |
+| `ddev ft-fw firectl ...` | `firectl` with the key and account from `.ddev/.env`. |
+| `ddev ft eval --provider fireworks --model accounts/<acct>/models/<id>` | Score a model deployed on Fireworks. |
 
 ## How the data is made
 
@@ -153,6 +170,8 @@ scripts/           OLI hooks: setup.sh (web), gpu-host-check.sh (host)
 php/               Drupal-side helpers: context, instantiate, reverse_di, aliases, bootstrap
 pipeline/          Python (stdlib only) for the web container: data, prompts, checks, eval
 train/             Python for the trainer: train, generate, push
+fwtrain/           Python for the Fireworks track: train, download, merge (runs in its own venv)
+docs/              GitHub Pages: OpenCode usage, the GPU track and the Fireworks track
 smoke/             the ft_smoke module with the 9 smoke cases
 config/            phpstan.neon
 ```

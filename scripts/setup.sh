@@ -10,5 +10,9 @@ composer install --no-interaction --no-progress
 echo "→ Installing the SQLite check site and the smoke-test module..."
 python3 -m pipeline setup
 
+if [[ "${FT_TRACK:-gpu}" == "fireworks" ]]; then
+  bash scripts/fireworks-setup.sh
+fi
+
 echo "→ Pointing OpenCode at the models on Featherless..."
 python3 -m pipeline opencode

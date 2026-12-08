@@ -44,6 +44,7 @@ def run(args):
         if not env.featherless_key():
             print("No Featherless key: skipping the base-model eval.")
             return
+        args.provider = "featherless"
         args.model = env.base_model()
     if bool(args.model) == bool(args.run):
         raise SystemExit("Pass either --model ID (Featherless), --base, or --run NAME (trained run).")
@@ -63,7 +64,7 @@ def run(args):
     else:
         run_dir = RUNS / f"eval-{_slug(args.model.split('/')[-1])}-{time.strftime('%Y%m%d-%H%M%S')}"
         run_dir.mkdir(parents=True)
-        (run_dir / "run.json").write_text(json.dumps({"model": args.model, "served_by": "featherless",
+        (run_dir / "run.json").write_text(json.dumps({"model": args.model, "served_by": args.provider,
                                                      "variant": args.variant}, indent=2))
         label = args.model
     out_dir = run_dir / "eval"
@@ -78,7 +79,8 @@ def run(args):
                 yield case, ({"text": gen["text"], "seconds": gen.get("seconds")} if gen else None)
             return
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            futures = {pool.submit(featherless.chat, args.model, prompt.messages(c, args.variant)): c
+            futures = {pool.submit(featherless.chat, args.model, prompt.messages(c, args.variant),
+                                   provider=args.provider): c
                        for c in case_list}
             for future in as_completed(futures):
                 case = futures[future]
