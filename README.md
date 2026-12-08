@@ -1,9 +1,12 @@
 # Drupal DI fine-tune
 
+**Documentation: <https://ivanboring.github.io/finetune-drupal-dependency-injection/>**. It's a
+step-by-step guide from renting a GPU machine to using the model in OpenCode. Its source is
+[`docs/index.md`](docs/index.md).
+
 Fine-tune a small model for one Drupal coding task: refactoring `\Drupal::` static
 service calls into dependency injection. The result is pushed to Hugging Face and served
-through [Featherless](https://featherless.ai). The step-by-step guide, from renting a GPU to using
-the model in OpenCode, is in [`docs/index.md`](docs/index.md) (published with GitHub Pages).
+through [Featherless](https://featherless.ai).
 
 - **In scope:** plugins, forms, config forms, controllers, services, event subscribers,
   entity handlers and hook classes get their services injected.
