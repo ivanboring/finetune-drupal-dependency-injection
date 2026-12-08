@@ -5,6 +5,7 @@ using the same chat template the served model will use.
 """
 
 import json
+import math
 import os
 import platform
 import time
@@ -67,6 +68,10 @@ def run(args):
     tok = text_tokenizer(processor)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
+    # Warm up over the first 3% of optimizer steps. An int works on every transformers
+    # version; newer ones dropped `warmup_ratio`.
+    total_steps = math.ceil(len(train_ds) / args.grad_accum) * args.epochs
+    warmup_steps = max(1, round(0.03 * total_steps))
     training_args = TrainingArguments(
         output_dir=str(run_dir / "checkpoints"),
         per_device_train_batch_size=1,
@@ -75,7 +80,7 @@ def run(args):
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.03,
+        warmup_steps=warmup_steps,
         weight_decay=0.0,
         optim="adamw_8bit",
         bf16=True,
