@@ -20,14 +20,21 @@ class FeatherlessError(RuntimeError):
     pass
 
 
-def chat(model, messages, *, provider="featherless", max_tokens=6000, temperature=0.0, thinking=False,
-         timeout=900, retries=6):
-    """Return {"text", "reasoning", "usage", "seconds"} for one chat completion."""
-    api, get_key, key_name = PROVIDERS[provider]
-    name = provider.capitalize()
-    key = get_key()
-    if not key:
-        raise FeatherlessError(f"No {name} key: set {key_name} in .ddev/.env.")
+def chat(model, messages, *, provider="featherless", api_base=None, api_key=None, max_tokens=6000,
+         temperature=0.0, thinking=False, timeout=900, retries=6):
+    """Return {"text", "reasoning", "usage", "seconds"} for one chat completion.
+
+    api_base points at any other OpenAI-compatible server (a local vLLM, say); its key
+    is optional.
+    """
+    if api_base:
+        api, name, key = api_base.rstrip("/"), api_base, api_key or ""
+    else:
+        api, get_key, key_name = PROVIDERS[provider]
+        name = provider.capitalize()
+        key = get_key()
+        if not key:
+            raise FeatherlessError(f"No {name} key: set {key_name} in .ddev/.env.")
     body = {
         "model": model,
         "messages": messages,
@@ -41,7 +48,7 @@ def chat(model, messages, *, provider="featherless", max_tokens=6000, temperatur
     for attempt in range(retries + 1):
         request = urllib.request.Request(
             f"{api}/chat/completions", data=data, method="POST",
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})},
         )
         start = time.time()
         try:

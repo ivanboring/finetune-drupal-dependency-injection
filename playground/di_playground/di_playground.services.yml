@@ -1,0 +1,8 @@
+services:
+  di_playground.article_stats:
+    class: Drupal\di_playground\ArticleStats
+
+  di_playground.maintenance_notice_subscriber:
+    class: Drupal\di_playground\EventSubscriber\MaintenanceNoticeSubscriber
+    tags:
+      - { name: event_subscriber }

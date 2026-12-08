@@ -1,0 +1,40 @@
+<?php
+
+namespace Drupal\jsonapi\ParamConverter;
+
+use Drupal\Core\ParamConverter\ParamConverterInterface;
+use Symfony\Component\Routing\Route;
+
+/**
+ * Parameter converter for upcasting JSON:API resource type names to objects.
+ *
+ * @internal JSON:API maintains no PHP API since its API is the HTTP API. This
+ *   class may change at any time and this will break any dependencies on it.
+ *
+ * @see https://www.drupal.org/project/drupal/issues/3032787
+ * @see jsonapi.api.php
+ */
+class ResourceTypeConverter implements ParamConverterInterface {
+
+  /**
+   * The route parameter type to match.
+   *
+   * @var string
+   */
+  const PARAM_TYPE_ID = 'jsonapi_resource_type';
+
+  /**
+   * {@inheritdoc}
+   */
+  public function convert($value, $definition, $name, array $defaults) {
+    return \Drupal::service('jsonapi.resource_type.repository')->getByTypeName($value);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function applies($definition, $name, Route $route) {
+    return (!empty($definition['type']) && $definition['type'] === static::PARAM_TYPE_ID);
+  }
+
+}

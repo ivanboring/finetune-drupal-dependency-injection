@@ -1,0 +1,68 @@
+<?php
+
+namespace Drupal\comment\Plugin\Validation\Constraint;
+
+use Drupal\comment\AnonymousContact;
+use Drupal\comment\CommentInterface;
+use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\ConstraintValidator;
+
+/**
+ * Validates the CommentName constraint.
+ */
+class CommentNameConstraintValidator extends ConstraintValidator
+{
+    /**
+     * {@inheritdoc}
+     */
+    public function validate($entity, Constraint $constraint): void {
+      $author_name = $entity->name->value;
+      $owner_id = (int) $entity->uid->target_id;
+  
+      // Do not allow unauthenticated comment authors to use a name that is
+      // taken by a registered user.
+      if (isset($author_name) && $author_name !== '' && $owner_id === 0) {
+        $users = \Drupal::service('entity_type.manager')->getStorage('user')->loadByProperties(['name' => $author_name]);
+        if (!empty($users)) {
+          $this->context->buildViolation($constraint->messageNameTaken, ['%name' => $author_name])
+            ->atPath('name')
+            ->addViolation();
+        }
+      }
+      // If an author name and owner are given, make sure they match.
+      elseif (isset($author_name) && $author_name !== '' && $owner_id) {
+        $owner = \Drupal::service('entity_type.manager')->getStorage('user')->load($owner_id);
+        if ($owner->getAccountName() != $author_name) {
+          $this->context->buildViolation($constraint->messageMatch)
+            ->atPath('name')
+            ->addViolation();
+        }
+      }
+  
+      // Anonymous account might be required - depending on field settings. We
+      // can't validate this without a valid commented entity, which will fail
+      // the validation elsewhere.
+      if ($owner_id === 0 && empty($author_name) && $entity->getCommentedEntity() && $entity->getFieldName() &&
+        $this->getAnonymousContactDetailsSetting($entity) === AnonymousContact::Required) {
+        $this->context->buildViolation($constraint->messageRequired)
+          ->atPath('name')
+          ->addViolation();
+      }
+    }
+    /**
+     * Gets the anonymous contact details setting from the comment.
+     *
+     * @param \Drupal\comment\CommentInterface $comment
+     *   The entity.
+     *
+     * @return \Drupal\comment\AnonymousContact
+     *   The anonymous contact setting.
+     */
+    protected function getAnonymousContactDetailsSetting(CommentInterface $comment): AnonymousContact {
+      return AnonymousContact::tryFrom($comment
+        ->getCommentedEntity()
+        ->get($comment->getFieldName())
+        ->getFieldDefinition()
+        ->getSetting('anonymous'));
+    }
+}

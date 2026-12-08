@@ -5,7 +5,7 @@ import secrets
 import shutil
 import subprocess
 
-from .paths import BASE_DB, CACHE, ROOT, SETTINGS, SMOKE_MODULE, WEB
+from .paths import BASE_DB, CACHE, PLAYGROUND_MODULE, ROOT, SETTINGS, SMOKE_MODULE, WEB
 
 SETTINGS_OVERRIDES = """
 // Fine-tune pipeline: each check runs on its own copy of the database and can
@@ -19,6 +19,8 @@ if ($ft_services = getenv('FT_EXTRA_SERVICES')) {
 """
 
 MODULES = ["ft_smoke", "node", "taxonomy"]
+# For `ddev ft refactor` on the playground's classes; not used by the evals.
+PLAYGROUND = "di_playground"
 
 
 def drush(*args):
@@ -31,13 +33,15 @@ def run(args):
     for d in ("context", "phpstan", "trainer-home", "huggingface", "triton"):
         (CACHE / d).mkdir(parents=True, exist_ok=True)
 
-    link = WEB / "modules" / "custom" / "ft_smoke"
-    link.parent.mkdir(parents=True, exist_ok=True)
-    if not link.exists():
-        link.symlink_to(os.path.relpath(SMOKE_MODULE, link.parent))
+    for name, source in (("ft_smoke", SMOKE_MODULE), (PLAYGROUND, PLAYGROUND_MODULE)):
+        link = WEB / "modules" / "custom" / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        if not link.exists():
+            link.symlink_to(os.path.relpath(source, link.parent))
 
     if BASE_DB.is_file() and not getattr(args, "reinstall", False):
-        print("✓ Check site already installed (use --reinstall to start over).")
+        drush("pm:install", "-y", PLAYGROUND)
+        print("✓ Check site already installed (use --reinstall to start over); playground module enabled.")
         return
     site = SETTINGS.parent
     site.chmod(0o755)
@@ -53,6 +57,6 @@ def run(args):
     SETTINGS.chmod(0o644)
     with SETTINGS.open("a") as f:
         f.write(SETTINGS_OVERRIDES)
-    drush("pm:install", "-y", *MODULES)
+    drush("pm:install", "-y", *MODULES, PLAYGROUND)
     drush("cache:rebuild")
     print(f"✓ Check site installed at {BASE_DB.relative_to(ROOT)} with modules: {', '.join(MODULES)}")

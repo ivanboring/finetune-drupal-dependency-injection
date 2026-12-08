@@ -1,0 +1,152 @@
+<?php
+
+namespace Drupal\field_ui\Plugin\Derivative;
+
+use Drupal\Component\Plugin\Derivative\DeriverBase;
+use Drupal\Core\Plugin\Discovery\ContainerDeriverInterface;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
+
+/**
+ * Provides local task definitions for all entity bundles.
+ */
+class FieldUiLocalTask extends DeriverBase implements ContainerDeriverInterface {
+  use StringTranslationTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getDerivativeDefinitions($base_plugin_definition) {
+    $this->derivatives = [];
+
+    foreach (\Drupal::entityTypeManager()->getDefinitions() as $entity_type_id => $entity_type) {
+      if ($entity_type->get('field_ui_base_route')) {
+        $this->derivatives["overview_$entity_type_id"] = [
+          'route_name' => "entity.$entity_type_id.field_ui_fields",
+          'weight' => 1,
+          'title' => $this->t('Manage fields'),
+          'base_route' => "entity.$entity_type_id.field_ui_fields",
+        ];
+
+        // 'Manage form display' tab.
+        $this->derivatives["form_display_overview_$entity_type_id"] = [
+          'route_name' => "entity.entity_form_display.$entity_type_id.default",
+          'weight' => 2,
+          'title' => $this->t('Manage form display'),
+          'base_route' => "entity.$entity_type_id.field_ui_fields",
+        ];
+
+        // 'Manage display' tab.
+        $this->derivatives["display_overview_$entity_type_id"] = [
+          'route_name' => "entity.entity_view_display_overview.$entity_type_id",
+          'weight' => 3,
+          'title' => $this->t('Manage display'),
+          'base_route' => "entity.$entity_type_id.field_ui_fields",
+        ];
+
+        // Field edit tab.
+        $this->derivatives["field_edit_$entity_type_id"] = [
+          'route_name' => "entity.field_config.{$entity_type_id}_field_edit_form",
+          'title' => $this->t('Edit'),
+          'base_route' => "entity.field_config.{$entity_type_id}_field_edit_form",
+        ];
+
+        // View and form modes secondary tabs.
+        // The same base $path for the menu item (with a placeholder) can be
+        // used for all bundles of a given entity type; but depending on
+        // administrator settings, each bundle has a different set of view
+        // modes available for customization. So we define menu items for all
+        // view modes, and use a route requirement to determine which ones are
+        // actually visible for a given bundle.
+        $this->derivatives['field_form_display_default_' . $entity_type_id] = [
+          'title' => 'Default',
+          'route_name' => "entity.entity_form_display.$entity_type_id.default",
+          'parent_id' => "field_ui.fields:form_display_overview_$entity_type_id",
+          'weight' => -1,
+        ];
+        // Overview child task for navigating back to overview.
+        $this->derivatives['field_display_overview_' . $entity_type_id] = [
+          'title' => 'Overview',
+          'route_name' => "entity.entity_view_display_overview.$entity_type_id",
+          'parent_id' => "field_ui.fields:display_overview_$entity_type_id",
+          'weight' => -2,
+        ];
+        $this->derivatives['field_display_default_' . $entity_type_id] = [
+          'title' => 'Default',
+          'route_name' => "entity.entity_view_display.$entity_type_id.default",
+          'parent_id' => "field_ui.fields:display_overview_$entity_type_id",
+          'weight' => -1,
+        ];
+
+        // One local task for each form mode.
+        $form_modes = \Drupal::service('entity_display.repository')->getFormModes($entity_type_id);
+        // Sort all form modes by title.
+        $form_modes_titles = array_values(array_map(fn($item) => (string) $item['label'], $form_modes));
+        sort($form_modes_titles, SORT_NATURAL);
+        foreach ($form_modes as $form_mode => $form_mode_info) {
+          $this->derivatives['field_form_display_' . $form_mode . '_' . $entity_type_id] = [
+            'title' => $form_mode_info['label'],
+            'route_name' => "entity.entity_form_display.$entity_type_id.form_mode",
+            'route_parameters' => [
+              'form_mode_name' => $form_mode,
+            ],
+            'parent_id' => "field_ui.fields:form_display_overview_$entity_type_id",
+            'weight' => array_flip($form_modes_titles)[(string) $form_mode_info['label']],
+            'cache_tags' => \Drupal::entityTypeManager()->getDefinition('entity_form_display')->getListCacheTags(),
+          ];
+        }
+
+        // One local task for each view mode.
+        $view_modes = \Drupal::service('entity_display.repository')->getViewModes($entity_type_id);
+        // Sort all view modes by title.
+        $view_modes_titles = array_values(array_map(fn($item) => (string) $item['label'], $view_modes));
+        sort($view_modes_titles, SORT_NATURAL);
+        foreach ($view_modes as $view_mode => $form_mode_info) {
+          $this->derivatives['field_display_' . $view_mode . '_' . $entity_type_id] = [
+            'title' => $form_mode_info['label'],
+            'route_name' => "entity.entity_view_display.$entity_type_id.view_mode",
+            'route_parameters' => [
+              'view_mode_name' => $view_mode,
+            ],
+            'parent_id' => "field_ui.fields:display_overview_$entity_type_id",
+            'weight' => array_flip($view_modes_titles)[(string) $form_mode_info['label']],
+            'cache_tags' => \Drupal::entityTypeManager()->getDefinition('entity_view_display')->getListCacheTags(),
+          ];
+        }
+      }
+    }
+
+    foreach ($this->derivatives as &$entry) {
+      $entry += $base_plugin_definition;
+    }
+
+    return $this->derivatives;
+  }
+
+  /**
+   * Alters the base_route definition for field_ui local tasks.
+   *
+   * @param array $local_tasks
+   *   An array of local tasks plugin definitions, keyed by plugin ID.
+   */
+  public function alterLocalTasks(&$local_tasks) {
+    foreach (\Drupal::entityTypeManager()->getDefinitions() as $entity_type_id => $entity_type) {
+      if ($route_name = $entity_type->get('field_ui_base_route')) {
+        $local_tasks["field_ui.fields:overview_$entity_type_id"]['base_route'] = $route_name;
+        $local_tasks["field_ui.fields:form_display_overview_$entity_type_id"]['base_route'] = $route_name;
+        $local_tasks["field_ui.fields:display_overview_$entity_type_id"]['base_route'] = $route_name;
+        $local_tasks["field_ui.fields:field_form_display_default_$entity_type_id"]['base_route'] = $route_name;
+        $local_tasks["field_ui.fields:field_display_overview_$entity_type_id"]['base_route'] = $route_name;
+        $local_tasks["field_ui.fields:field_display_default_$entity_type_id"]['base_route'] = $route_name;
+
+        foreach (\Drupal::service('entity_display.repository')->getFormModes($entity_type_id) as $form_mode => $form_mode_info) {
+          $local_tasks['field_ui.fields:field_form_display_' . $form_mode . '_' . $entity_type_id]['base_route'] = $route_name;
+        }
+
+        foreach (\Drupal::service('entity_display.repository')->getViewModes($entity_type_id) as $view_mode => $form_mode_info) {
+          $local_tasks['field_ui.fields:field_display_' . $view_mode . '_' . $entity_type_id]['base_route'] = $route_name;
+        }
+      }
+    }
+  }
+
+}

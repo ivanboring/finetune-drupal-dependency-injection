@@ -100,6 +100,7 @@ Run `ddev ft help` and `ddev ft-gpu --help` for every option.
 | `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. |
 | `ddev ft eval --run latest` | Score a trained run's generations. |
 | `ddev ft report` | Table of all eval results. |
+| `ddev ft refactor FILE` | Refactor one class with the exact training prompt (system prompt, file, services.yml entry, facts) and run the eval checks on the answer. `--endpoint URL` for any OpenAI-compatible server (a local vLLM), `--write` to save it. |
 | `ddev ft opencode` | Write `.opencode/opencode.json` so `ddev opencode` runs the models on Featherless. Setup runs it. |
 
 **Trainer container (`ddev ft-gpu ...`):**
@@ -172,6 +173,7 @@ php/               Drupal-side helpers: context, instantiate, reverse_di, aliase
 pipeline/          Python (stdlib only) for the web container: data, prompts, checks, eval
 train/             Python for the trainer: train, generate, push
 fwtrain/           Python for the Fireworks track: train, download, merge (runs in its own venv)
+playground/        di_playground: a module with \Drupal:: calls to refactor by hand (not part of the evals)
 skills/            drupal-di/SKILL.md: a DI guide as an agent skill, for the base + skill comparison
 docs/              GitHub Pages: OpenCode usage, the GPU track and the Fireworks track
 smoke/             the ft_smoke module with the 9 smoke cases

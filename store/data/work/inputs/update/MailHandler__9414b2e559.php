@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\update;
+
+use Drupal\Core\Session\AccountInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
+
+/**
+ * A service to handle assembly and dispatch of Update Status mail messages.
+ *
+ * @internal
+ */
+class MailHandler {
+
+  public function __construct(
+    /**
+     * @var \Closure(): \Drupal\Core\Mail\MailManagerInterface
+     */
+    #[AutowireServiceClosure('plugin.manager.mail')]
+    protected readonly \Closure $mailManager,
+  ) {
+  }
+
+  /**
+   * Sends update notification mails to a list of recipients.
+   *
+   * @param string[] $recipients
+   *   A list of recipient mail addresses.
+   * @param array{'core'?: int, 'contrib'?: int} $items
+   *   The update status entries for core and contrib projects. Allowed values
+   *   are defined as constants on UpdateManagerInterface.
+   *
+   * @return bool
+   *   TRUE if any email notifications were sent, otherwise FALSE.
+   *
+   * @see \Drupal\update\UpdateManagerInterface
+   */
+  public function sendUpdateNotifications(array $recipients, array $items): bool {
+    $results = [];
+    $default_langcode = \Drupal::languageManager()->getDefaultLanguage()->getId();
+    $storage = \Drupal::entityTypeManager()->getStorage('user');
+    $accounts_by_email = [];
+    foreach ($storage->loadByProperties(['mail' => $recipients]) as $account) {
+      assert($account instanceof AccountInterface);
+      $accounts_by_email[$account->getEmail()] = $account;
+    }
+    foreach ($recipients as $recipient) {
+      // If the recipient is a registered user with a language preference, use
+      // the recipient's preferred language. Otherwise, use the system default
+      // language.
+      $recipient_account = $accounts_by_email[$recipient] ?? NULL;
+      $langcode = $recipient_account ? $recipient_account->getPreferredLangcode() : $default_langcode;
+      $message = ($this->mailManager)()->mail('update', 'status_notify', $recipient, $langcode, $items);
+      $results[] = $message['result'] ?? NULL;
+    }
+    return count(array_filter($results)) > 0;
+  }
+
+}

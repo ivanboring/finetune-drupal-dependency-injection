@@ -1,0 +1,111 @@
+<?php
+
+namespace Drupal\menu_link_content\Plugin\migrate\process;
+
+use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
+use Drupal\Core\Url;
+use Drupal\migrate\MigrateException;
+use Drupal\migrate\MigrateExecutableInterface;
+use Drupal\migrate\ProcessPluginBase;
+use Drupal\migrate\Row;
+
+/**
+ * Generates an internal URI from the source value.
+ *
+ * @deprecated in drupal:11.4.0 and is removed from drupal:13.0.0. Use
+ * \Drupal\migrate\Plugin\migrate\process\LinkUri instead.
+ *
+ * @see https://www.drupal.org/node/3572239
+ *
+ * Converts the source path value to an 'entity:', 'internal:' or 'base:' URI.
+ *
+ * Available configuration keys:
+ * - source: A source path to be converted into an URI.
+ * - validate_route: (optional) Whether the plugin should validate that the URI
+ *   derived from the source link path has a valid Drupal route.
+ *   - TRUE: Throw a MigrateException if the resulting URI is not routed. This
+ *     value is the default.
+ *   - FALSE: Return the URI for the unrouted path.
+ *
+ * Examples:
+ *
+ * @code
+ * process:
+ *   link/uri:
+ *     plugin: link_uri
+ *     validate_route: false
+ *     source: link_path
+ * @endcode
+ *
+ * This will set the uri property of link to the internal notation of link_path
+ * without validating if the resulting URI is valid. For example, if the
+ * 'link_path' property is 'node/12', the uri property value of link will be
+ * 'entity:node/12'.
+ */
+class LinkUri extends ProcessPluginBase implements ContainerFactoryPluginInterface {
+
+  /**
+   * Constructs a LinkUri object.
+   *
+   * @param array $configuration
+   *   A configuration array containing information about the plugin instance.
+   * @param string $plugin_id
+   *   The plugin ID for the plugin instance.
+   * @param mixed $plugin_definition
+   *   The plugin implementation definition.
+   */
+  public function __construct(array $configuration, $plugin_id, $plugin_definition) {
+    @trigger_error(__CLASS__ . ' is deprecated in drupal:11.4.0 and is removed from drupal:13.0.0. Use \Drupal\migrate\Plugin\migrate\process\LinkUri instead. See https://www.drupal.org/node/3533560', E_USER_DEPRECATED);
+    $configuration += [
+      'validate_route' => TRUE,
+    ];
+    parent::__construct($configuration, $plugin_id, $plugin_definition);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function transform($value, MigrateExecutableInterface $migrate_executable, Row $row, $destination_property) {
+
+    $path = ltrim($value, '/');
+
+    if (parse_url($path, PHP_URL_SCHEME) === NULL) {
+      if ($path == '<front>') {
+        $path = '';
+      }
+      elseif (empty($path) || in_array($path, ['<nolink>', '<none>'])) {
+        return 'route:<nolink>';
+      }
+      elseif ($path == '<button>') {
+        return 'route:<button>';
+      }
+      $path = 'internal:/' . $path;
+
+      // Convert entity URIs to the entity scheme, if the path matches a route
+      // of the form "entity.$entity_type_id.canonical".
+      // @see \Drupal\Core\Url::fromEntityUri()
+      $url = Url::fromUri($path);
+      if ($url->isRouted()) {
+        $route_name = $url->getRouteName();
+        foreach (array_keys(\Drupal::service('entity_type.manager')->getDefinitions()) as $entity_type_id) {
+          if ($route_name == "entity.$entity_type_id.canonical" && isset($url->getRouteParameters()[$entity_type_id])) {
+            return "entity:$entity_type_id/" . $url->getRouteParameters()[$entity_type_id];
+          }
+        }
+      }
+      else {
+        // If the URL is not routed, we might want to get something back to do
+        // other processing. If this is the case, the "validate_route"
+        // configuration option can be set to FALSE to return the URI.
+        if (!$this->configuration['validate_route']) {
+          return $url->getUri();
+        }
+        else {
+          throw new MigrateException(sprintf('The path "%s" failed validation.', $path));
+        }
+      }
+    }
+    return $path;
+  }
+
+}

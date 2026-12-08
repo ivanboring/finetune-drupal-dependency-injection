@@ -1,0 +1,7 @@
+name: 'DI playground'
+type: module
+description: 'Classes that still use \Drupal:: calls, for trying out dependency-injection refactoring by hand.'
+package: Development
+core_version_requirement: ^11
+dependencies:
+  - drupal:node

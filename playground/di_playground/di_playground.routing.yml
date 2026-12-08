@@ -1,0 +1,23 @@
+di_playground.status:
+  path: '/di-playground/status'
+  defaults:
+    _controller: '\Drupal\di_playground\Controller\StatusController::status'
+    _title: 'Playground status'
+  requirements:
+    _permission: 'access content'
+
+di_playground.feedback:
+  path: '/di-playground/feedback'
+  defaults:
+    _form: '\Drupal\di_playground\Form\FeedbackForm'
+    _title: 'Feedback'
+  requirements:
+    _permission: 'access content'
+
+di_playground.settings:
+  path: '/admin/config/development/di-playground'
+  defaults:
+    _form: '\Drupal\di_playground\Form\SettingsForm'
+    _title: 'DI playground settings'
+  requirements:
+    _permission: 'administer site configuration'

@@ -1,0 +1,25 @@
+{
+  "train": {
+    "leave_alone": 81,
+    "reverse": 619,
+    "total": 700
+  },
+  "val": {
+    "reverse": 63,
+    "leave_alone": 11,
+    "total": 74
+  },
+  "eval": {
+    "real": 155,
+    "reverse": 35,
+    "leave_alone": 10,
+    "smoke": 9,
+    "total": 209
+  },
+  "modules": {
+    "train": 46,
+    "val": 10,
+    "eval": 9
+  },
+  "variant": "context"
+}

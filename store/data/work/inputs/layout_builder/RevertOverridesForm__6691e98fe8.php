@@ -1,0 +1,101 @@
+<?php
+
+namespace Drupal\layout_builder\Form;
+
+use Drupal\Component\Plugin\Exception\ContextException;
+use Drupal\Core\Form\ConfirmFormBase;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Form\WorkspaceDynamicSafeFormInterface;
+use Drupal\layout_builder\OverridesSectionStorageInterface;
+use Drupal\layout_builder\SectionStorageInterface;
+
+/**
+ * Reverts the overridden layout to the defaults.
+ *
+ * @internal
+ *   Form classes are internal.
+ */
+class RevertOverridesForm extends ConfirmFormBase implements WorkspaceDynamicSafeFormInterface {
+
+  use WorkspaceSafeFormTrait;
+
+  /**
+   * The section storage.
+   *
+   * @var \Drupal\layout_builder\SectionStorageInterface
+   */
+  protected $sectionStorage;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getFormId() {
+    return 'layout_builder_revert_overrides';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getQuestion() {
+    return $this->t('Revert to the default layout');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getDescription() {
+    try {
+      $entity = $this->sectionStorage->getContextValue('entity');
+      return $this->t("The layout for %label will be reverted to its default state. All layout modifications and inline blocks wil be reset.", [
+        '%label' => $entity->label(),
+      ]);
+    }
+    catch (ContextException) {
+      // If the entity is not available, just return a generic message.
+      return $this->t('The layout will be reverted to its default state. All layout modifications and inline blocks will be reset.');
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getConfirmText() {
+    return $this->t('Revert');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getCancelUrl() {
+    return $this->sectionStorage->getLayoutBuilderUrl();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function buildForm(array $form, FormStateInterface $form_state, ?SectionStorageInterface $section_storage = NULL) {
+    if (!$section_storage instanceof OverridesSectionStorageInterface) {
+      throw new \InvalidArgumentException(sprintf('The section storage with type "%s" and ID "%s" does not provide overrides', $section_storage->getStorageType(), $section_storage->getStorageId()));
+    }
+
+    $this->sectionStorage = $section_storage;
+    // Mark this as an administrative page for JavaScript ("Back to site" link).
+    $form['#attached']['drupalSettings']['path']['currentPathIsAdmin'] = TRUE;
+    return parent::buildForm($form, $form_state);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state) {
+    // Remove all sections.
+    $this->sectionStorage
+      ->removeAllSections()
+      ->save();
+    \Drupal::service('layout_builder.tempstore_repository')->delete($this->sectionStorage);
+
+    \Drupal::messenger()->addMessage($this->t('The layout has been reverted back to defaults.'));
+    $form_state->setRedirectUrl($this->sectionStorage->getRedirectUrl());
+  }
+
+}

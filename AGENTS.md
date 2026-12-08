@@ -31,6 +31,7 @@ pipeline/   Python, stdlib only (the web container has no pip packages)
   evaluate.py   `ft eval` and `ft report`
   smoke.py      `ft smoke` (Featherless models × prompt variants on the smoke cases)
   php.py        subprocess wrappers for php/*.php, php -l and PHPStan
+  refactor.py   `ft refactor FILE`: one class, training prompt, any endpoint, eval checks
   opencode.py   `ft opencode`: .opencode/opencode.json for `ddev opencode` (setup.sh runs it)
   featherless.py, extract.py, env.py, paths.py, setup.py
 php/        Drupal-side helpers (boot Drupal and print JSON)
@@ -43,6 +44,8 @@ train/      GPU steps: sft.py (LoRA + merge), gen.py (eval generations), push.py
 fwtrain/    Fireworks track: steps.py (train on Fireworks, firectl download, CPU merge, push via train/push.py).
             Uses pip packages from its venv (scripts/fireworks-setup.sh); import them inside functions.
 docs/       GitHub Pages guide (index.md), GPU machine to OpenCode
+playground/ di_playground module for trying models by hand (`ft refactor`); not in the evals (keep it
+            out of smoke/). Setup links and enables it in the check site so context.php can load it.
 skills/     drupal-di/SKILL.md, appended to the system prompt by `ft eval --skill` (evals only, never training)
 smoke/      ft_smoke module with 9 hand-written cases (setup symlinks it into web/modules/custom)
 .drupalaibp/config.json   OLI questions, hooks, handoff (`scripts` is a symlink to ../scripts)

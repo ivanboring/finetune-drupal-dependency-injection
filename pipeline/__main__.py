@@ -23,6 +23,9 @@ HELP = """Fine-tune pipeline commands (run with `ddev ft <command>`):
                        --run NAME|latest (a trained run)
                        --workers 2   --limit N   --sources reverse real smoke leave_alone
   report             Table of every eval result so far.
+  refactor FILE      Refactor one class with the exact training prompt and run the checks on the answer.
+                       --model ID (default: the published model)   --provider featherless|fireworks
+                       --endpoint URL (any OpenAI-compatible server, e.g. a local vLLM)   --write
   opencode           Write .opencode/opencode.json so `ddev opencode` uses the models on Featherless.
 
 GPU steps run in the trainer service: `ddev ft-gpu help`.
@@ -111,6 +114,15 @@ def main(argv=None):
     p.add_argument("--sources", nargs="+", choices=["reverse", "real", "smoke", "leave_alone"])
     sub.add_parser("report")
     sub.add_parser("opencode")
+    p = sub.add_parser("refactor")
+    p.add_argument("file")
+    p.add_argument("--model", help="model ID (default: ivanboring/drupal-di-qwen3.5-4b)")
+    p.add_argument("--provider", default="featherless", choices=["featherless", "fireworks"])
+    p.add_argument("--endpoint", help="OpenAI-compatible base URL, e.g. http://host.docker.internal:8000/v1")
+    p.add_argument("--api-key-env", help="environment variable holding the endpoint's key, if it needs one")
+    p.add_argument("--variant", default="context", choices=["bare", "context"])
+    p.add_argument("--max-tokens", type=int, default=6000)
+    p.add_argument("--write", action="store_true", help="overwrite the file with the refactored class")
     args = parser.parse_args(argv)
 
     if args.command in (None, "help"):
@@ -136,6 +148,9 @@ def main(argv=None):
     elif args.command == "report":
         from . import evaluate
         evaluate.report(args)
+    elif args.command == "refactor":
+        from . import refactor
+        refactor.run(args)
     elif args.command == "opencode":
         from . import opencode
         opencode.run(args)

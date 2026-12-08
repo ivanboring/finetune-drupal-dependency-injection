@@ -1,0 +1,157 @@
+<?php
+
+namespace Drupal\system\Form;
+
+use Drupal\Core\Config\PreExistingConfigException;
+use Drupal\Core\Config\UnmetDependenciesException;
+use Drupal\Core\Form\ConfirmFormBase;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
+
+/**
+ * Builds a confirmation form for enabling modules with dependencies.
+ *
+ * @internal
+ */
+class ModulesListConfirmForm extends ConfirmFormBase {
+
+  use ModulesEnabledTrait;
+
+  /**
+   * An associative list of modules to install or uninstall.
+   *
+   * @var array
+   */
+  protected $modules = [];
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getQuestion() {
+    return $this->t('Some required modules must be installed');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getCancelUrl() {
+    return new Url('system.modules_list');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getConfirmText() {
+    return $this->t('Continue');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getDescription() {
+    return $this->t('Would you like to continue with the above?');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getFormId() {
+    return 'system_modules_confirm_form';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function buildForm(array $form, FormStateInterface $form_state) {
+    $account = $this->currentUser()->id();
+    $this->modules = \Drupal::service('keyvalue.expirable')->get('module_list')->get($account);
+
+    // Redirect to the modules list page if the key value store is empty.
+    if (!$this->modules) {
+      return $this->redirect('system.modules_list');
+    }
+
+    $items = $this->buildMessageList();
+    $form['message'] = [
+      '#theme' => 'item_list',
+      '#items' => $items,
+    ];
+
+    return parent::buildForm($form, $form_state);
+  }
+
+  /**
+   * Builds the message list for the confirmation form.
+   *
+   * @return \Drupal\Component\Render\MarkupInterface[]
+   *   Array of markup for the list of messages on the form.
+   *
+   * @see \Drupal\system\Form\ModulesListForm::buildModuleList()
+   */
+  protected function buildMessageList() {
+    $items = [];
+    if (!empty($this->modules['dependencies'])) {
+      // Display a list of required modules that have to be installed as well
+      // but were not manually selected.
+      foreach ($this->modules['dependencies'] as $module => $dependencies) {
+        $items[] = [
+          [
+            '#markup' => $this->formatPlural(
+              count($dependencies),
+              'You must install the following module to install @module:',
+              'You must install the following modules to install @module:',
+              [
+                '@module' => $this->modules['install'][$module],
+              ]
+            ),
+          ],
+          [
+            '#theme' => 'item_list',
+            '#list_type' => 'ul',
+            '#items' => $dependencies,
+          ],
+        ];
+      }
+    }
+    return $items;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state) {
+    // Remove the key value store entry.
+    $account = $this->currentUser()->id();
+    \Drupal::service('keyvalue.expirable')->get('module_list')->delete($account);
+
+    if (!empty($this->modules['install'])) {
+      // Don't catch the exception that this can throw for missing dependencies:
+      // the form doesn't allow modules with unmet dependencies, so the only way
+      // this can happen is if the filesystem changed between form display and
+      // submit, in which case the user has bigger problems.
+      try {
+        // Install the given modules.
+        \Drupal::service('module_installer')->install(array_keys($this->modules['install']));
+      }
+      catch (PreExistingConfigException $e) {
+        $this->messenger()->addError($this->modulesFailToEnableMessage($this->modules, $e));
+        return;
+      }
+      catch (UnmetDependenciesException $e) {
+        $this->messenger()->addError(
+          $e->getTranslatedMessage($this->getStringTranslation(), $this->modules['install'][$e->getExtension()])
+        );
+        return;
+      }
+
+      // Unset the messenger to make sure that we'll get the service from the
+      // new container.
+      $this->messenger = NULL;
+      $this->messenger()
+        ->addStatus($this->modulesEnabledConfirmationMessage($this->modules['install']));
+    }
+
+    $form_state->setRedirectUrl($this->getCancelUrl());
+  }
+
+}
