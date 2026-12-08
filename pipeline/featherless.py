@@ -8,6 +8,8 @@ import urllib.request
 from . import env
 
 API = "https://api.featherless.ai/v1"
+# Words in an error body that mean "try again later" rather than "this request is wrong".
+TRANSIENT = ("concurrency", "rate limit", "too many", "overload", "busy", "unavailable", "timeout", "try again")
 
 
 class FeatherlessError(RuntimeError):
@@ -52,6 +54,14 @@ def chat(model, messages, *, max_tokens=6000, temperature=0.0, thinking=False, t
                 delay = min(delay * 2, 120)
                 continue
             raise FeatherlessError(f"Could not reach Featherless: {e}") from None
+        if not payload.get("choices"):
+            # Featherless sometimes reports errors (concurrency, context length) in a 200 body.
+            detail = json.dumps(payload.get("error") or payload)[:500]
+            if attempt < retries and any(w in detail.lower() for w in TRANSIENT):
+                time.sleep(delay)
+                delay = min(delay * 2, 120)
+                continue
+            raise FeatherlessError(f"No answer from Featherless for {model}: {detail}")
         choice = payload["choices"][0]
         message = choice.get("message") or {}
         return {
