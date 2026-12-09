@@ -118,13 +118,16 @@ docker run --rm --gpus all --ipc=host -p 8000:8000 \
   --model ivanboring/drupal-di-qwen3.5-4b --served-model-name drupal-di \
   --max-model-len 32768 --gpu-memory-utilization 0.85 \
   --default-chat-template-kwargs '{"enable_thinking": false}' \
-  --enable-auto-tool-choice --tool-call-parser hermes
+  --enable-auto-tool-choice --tool-call-parser qwen3_coder
 ```
 
 It's ready when it prints `Application startup complete`. Point OpenCode at
 `http://localhost:8000/v1`, or at `http://host.docker.internal:8000/v1` if OpenCode runs
 inside DDEV, where `localhost` is the container. Keep `enable_thinking` off: the model was
 trained without thinking, and with it on, its answers fall apart.
+Use the `qwen3_coder` tool-call parser: Qwen3.5 writes tool calls in Qwen3-Coder's XML format,
+and with any other parser OpenCode never sees them, so the model talks about editing files
+instead of editing them.
 
 ### Try it with the exact training prompt
 
