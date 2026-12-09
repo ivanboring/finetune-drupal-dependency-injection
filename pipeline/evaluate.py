@@ -86,7 +86,9 @@ def run(args):
             raise SystemExit("--endpoint needs --model NAME: the name the server serves the model under.")
         args.model = env.default_model(args.provider)
     if args.model and not args.endpoint:
-        name, _, get_key, key_name = featherless.PROVIDERS[args.provider]
+        name, get_api, get_key, key_name = featherless.PROVIDERS[args.provider]
+        if not get_api():
+            raise SystemExit(f"No {name} endpoint: set RUNPOD_ENDPOINT in .ddev/.env.")
         if not get_key():
             raise SystemExit(f"No {name} key: set {key_name} in .ddev/.env or .env.")
     if args.skill and args.run:

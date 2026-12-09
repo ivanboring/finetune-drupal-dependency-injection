@@ -144,7 +144,7 @@ ddev ft refactor playground/di_playground/src/Plugin/Block/RecentArticlesBlock.p
 
 It prints the diff and each check's result, and saves the prompt, answer and result in
 `runs/refactor/`. Without `--endpoint`, it uses the published model on the provider you chose
-at install (`FT_PROVIDER`: Featherless, or FreelyGive's RunPod endpoint with `runpod`); add
+at install (`FT_PROVIDER`: Featherless, or the RunPod endpoint in `RUNPOD_ENDPOINT` with `runpod`); add
 `--write` to overwrite the file. It works on any class the project's check site can load:
 Drupal core, `smoke/` and `playground/`. Setup enables the playground module there; on an
 older install, run `ddev ft setup` once.
@@ -156,8 +156,8 @@ everything about training: no GPU check, no Hugging Face questions. It then asks
 model under test runs:
 
 - **`featherless`:** the published model on Featherless, with your Featherless key.
-- **`runpod`:** FreelyGive's RunPod endpoint, with a FreelyGive RunPod API key. Give the key
-  at the prompt, or leave it empty if `RUNPOD_API_KEY` is already in the project's `.env`.
+- **`runpod`:** a RunPod endpoint, FreelyGive's by default, with a RunPod API key in
+  `RUNPOD_API`. See the [RunPod track](runpod.md) for where the key can come from.
 
 After install, `ddev ft refactor FILE` refactors one class with that model, and `ddev ft-run`
 builds the eval set, scores the model on it, adds the base-model comparisons (on Featherless,
@@ -235,3 +235,5 @@ picks the track.
 
 - **[Local GPU track](gpu.md):** from renting a GPU machine to a model on Hugging Face.
 - **[Fireworks track](fireworks.md):** the same, with the training on Fireworks.
+- **[RunPod track](runpod.md):** no training. Test the published model on FreelyGive's RunPod
+  endpoint: evals against the base model, and refactoring single files.

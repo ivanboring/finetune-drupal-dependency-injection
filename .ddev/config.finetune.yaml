@@ -6,3 +6,8 @@ docroot: web
 omit_containers: [db]
 # python3-venv: the Fireworks track's tools live in a virtualenv (scripts/fireworks-setup.sh).
 webimage_extra_packages: [python3, python3-venv, sqlite3]
+# Copy RUNPOD_API from the host (a Coder secret or a shell export) into .ddev/.env, which is
+# all the web container sees. Does nothing when the host doesn't have it.
+hooks:
+  pre-start:
+    - exec-host: bash scripts/runpod-env.sh

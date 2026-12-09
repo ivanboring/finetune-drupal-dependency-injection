@@ -58,7 +58,9 @@ def doctor(_args):
             ("model under test", True, env.default_model(env.provider())),
         ]
         if env.provider() == "runpod":
-            rows.append(("RunPod key", bool(env.runpod_key()), "set RUNPOD_API_KEY in .ddev/.env or .env"))
+            rows.append(("RunPod endpoint", bool(env.runpod_endpoint()), "set RUNPOD_ENDPOINT in .ddev/.env"))
+            rows.append(("RunPod key", bool(env.runpod_key()),
+                         "set RUNPOD_API: in .ddev/.env or .env, or on the host (Coder secret, export) and `ddev restart`"))
         rows.append(("Featherless key", bool(env.featherless_key()) or env.provider() != "featherless",
                      "set FEATHERLESS_API_KEY in .ddev/.env or .env"))
     else:

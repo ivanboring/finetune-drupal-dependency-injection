@@ -84,7 +84,7 @@
     },
     {
       "env": "FT_PROVIDER",
-      "label": "Where the model under test runs: featherless (with your Featherless key) or runpod (FreelyGive's RunPod endpoint, needs a FreelyGive RunPod key)",
+      "label": "Where the model under test runs: featherless (with your Featherless key) or runpod (a RunPod endpoint, FreelyGive's by default; needs a RunPod key)",
       "type": "single-select-options",
       "select_options": [
         "featherless",
@@ -97,8 +97,18 @@
       }
     },
     {
-      "env": "RUNPOD_API_KEY",
-      "label": "FreelyGive RunPod API key (leave empty if RUNPOD_API_KEY is already in the project's .env; stored in .ddev/.env)",
+      "env": "RUNPOD_ENDPOINT",
+      "label": "RunPod endpoint (OpenAI-compatible base URL; the default is FreelyGive's endpoint; change it here or later in .ddev/.env)",
+      "type": "text",
+      "default": "https://api.runpod.ai/v2/vhuyvrtfawc5us/openai/v1",
+      "depends_on": {
+        "env": "FT_PROVIDER",
+        "equals": "runpod"
+      }
+    },
+    {
+      "env": "RUNPOD_API",
+      "label": "RunPod API key (leave empty if RUNPOD_API is already set: as a Coder secret, a shell export or in the project's .env; stored in .ddev/.env)",
       "type": "password",
       "depends_on": {
         "env": "FT_PROVIDER",

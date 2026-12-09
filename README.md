@@ -38,8 +38,9 @@ decides which of the others it asks.
 | Setting | What it is for |
 |---|---|
 | `FT_PURPOSE` | `finetune` (the default: build data, train, evaluate and push your own model) or `evaluate` (test the published model with evals and single-file refactors; no GPU, no training). |
-| `FT_PROVIDER` | Evaluate only. Where the model under test runs: `featherless` (your Featherless key) or `runpod` (FreelyGive's RunPod endpoint). |
-| `RUNPOD_API_KEY` | Evaluate with `runpod` only. A FreelyGive RunPod API key. Leave it empty if it's already in the project's `.env`. |
+| `FT_PROVIDER` | Evaluate only. Where the model under test runs: `featherless` (your Featherless key) or `runpod` (a RunPod endpoint). |
+| `RUNPOD_ENDPOINT` | Evaluate with `runpod` only. The endpoint's OpenAI-compatible base URL. The default answer is FreelyGive's endpoint; change it at the prompt, or later in `.ddev/.env`, to debug or to use your own. |
+| `RUNPOD_API` | Evaluate with `runpod` only. The RunPod API key. It always lives in `RUNPOD_API`: answer it here, or leave it empty if it's set elsewhere: in `.ddev/.env`, in the project's `.env`, or on the host as a Coder secret or shell export (copied into `.ddev/.env` at every `ddev start` by `scripts/runpod-env.sh`). |
 | `FT_TRACK` | Fine-tune only. Where training runs: `gpu` (a local NVIDIA GPU, the default) or `fireworks` ([Fireworks AI](https://fireworks.ai), no GPU needed). See [the docs](docs/index.md#train-your-own-model). |
 | `FT_BASE_MODEL` | Fine-tune only. Base model to fine-tune. Choose from Qwen3.5-4B (default), Qwen3.5-9B, Gemma 4 E4B or Qwen3-4B-Instruct-2507. `--model` overrides it per command. |
 | `HF_TOKEN` | Fine-tune only. Hugging Face token. Needs write access to push the model. |

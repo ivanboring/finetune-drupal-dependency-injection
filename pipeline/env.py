@@ -7,9 +7,6 @@ from .paths import ROOT
 DEFAULT_BASE_MODEL = "Qwen/Qwen3.5-4B"
 # The fine-tune this project publishes; the default model for `ft eval` and `ft refactor`.
 PUBLISHED = "ivanboring/drupal-di-qwen3.5-4b"
-# FreelyGive's RunPod Serverless endpoint (vLLM worker) serving PUBLISHED. Calls need a
-# FreelyGive RunPod key; FT_RUNPOD_ENDPOINT and FT_RUNPOD_MODEL override these.
-FREELYGIVE_RUNPOD = "https://api.runpod.ai/v2/vhuyvrtfawc5us/openai/v1"
 
 # Base models Fireworks can fine-tune (Hugging Face id -> Fireworks id). Qwen3.5 isn't one.
 FIREWORKS_MODELS = {
@@ -59,11 +56,15 @@ def fireworks_key():
 
 
 def runpod_key():
-    return os.environ.get("RUNPOD_API_KEY") or ""
+    """The RunPod API key. Always RUNPOD_API: from the installer, .ddev/.env, .env, or the host
+    environment (a Coder secret or a shell export, copied in by scripts/runpod-env.sh)."""
+    return os.environ.get("RUNPOD_API") or ""
 
 
 def runpod_endpoint():
-    return os.environ.get("FT_RUNPOD_ENDPOINT") or FREELYGIVE_RUNPOD
+    """The RunPod endpoint's OpenAI-compatible base URL (RUNPOD_ENDPOINT). The installer offers
+    FreelyGive's endpoint as the default answer; there is no fallback in code."""
+    return (os.environ.get("RUNPOD_ENDPOINT") or "").strip()
 
 
 def purpose():

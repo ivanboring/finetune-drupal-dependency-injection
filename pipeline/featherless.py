@@ -12,7 +12,7 @@ API = "https://api.featherless.ai/v1"
 PROVIDERS = {
     "featherless": ("Featherless", lambda: API, env.featherless_key, "FEATHERLESS_API_KEY"),
     "fireworks": ("Fireworks", lambda: "https://api.fireworks.ai/inference/v1", env.fireworks_key, "FIREWORKS_API_KEY"),
-    "runpod": ("RunPod", env.runpod_endpoint, env.runpod_key, "RUNPOD_API_KEY"),
+    "runpod": ("RunPod", env.runpod_endpoint, env.runpod_key, "RUNPOD_API"),
 }
 # Words in an error body that mean "try again later" rather than "this request is wrong".
 TRANSIENT = ("concurrency", "rate limit", "too many", "overload", "busy", "unavailable", "timeout", "try again")
@@ -34,6 +34,8 @@ def chat(model, messages, *, provider="featherless", api_base=None, api_key=None
     else:
         name, get_api, get_key, key_name = PROVIDERS[provider]
         api, key = get_api().rstrip("/"), get_key()
+        if not api:
+            raise FeatherlessError(f"No {name} endpoint: set RUNPOD_ENDPOINT in .ddev/.env.")
         if not key:
             raise FeatherlessError(f"No {name} key: set {key_name} in .ddev/.env or .env.")
     body = {
