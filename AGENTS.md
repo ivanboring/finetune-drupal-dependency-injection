@@ -32,6 +32,7 @@ pipeline/   Python, stdlib only (the web container has no pip packages)
   smoke.py      `ft smoke` (Featherless models × prompt variants on the smoke cases)
   php.py        subprocess wrappers for php/*.php, php -l and PHPStan
   refactor.py   `ft refactor FILE`: one class, training prompt, any endpoint, eval checks
+  env.py        settings: FT_PURPOSE (finetune|evaluate), FT_PROVIDER (featherless|runpod), keys, PUBLISHED
   opencode.py   `ft opencode`: .opencode/opencode.json for `ddev opencode` (setup.sh runs it)
   featherless.py, extract.py, env.py, paths.py, setup.py
 php/        Drupal-side helpers (boot Drupal and print JSON)
@@ -69,8 +70,11 @@ Generated and gitignored: `vendor/`, `web/`, `recipes/`, `.cache/`, `data/`, `ru
   deployment without the user asking; delete deployments when an eval ends.
 - **Spend Featherless calls carefully.** Keep `--workers` at 2 (the plan's concurrency) and
   use `--limit` while iterating.
+- **FreelyGive's RunPod endpoint bills per GPU-second.** Use `--provider runpod` only when the
+  user asks, with `--limit` while iterating. The first request after idle waits for a cold start.
 - **Secrets:**
-  - `FEATHERLESS` is in `.env`; `HF_TOKEN`, `FEATHERLESS_API_KEY` and `FIREWORKS_API_KEY` are in `.ddev/.env`.
+  - `FEATHERLESS` is in `.env`; `HF_TOKEN`, `FEATHERLESS_API_KEY`, `FIREWORKS_API_KEY` and `RUNPOD_API_KEY` are in
+    `.ddev/.env`. Any of them may be in `.env` instead: `env.load()` fills empty `.ddev/.env` answers from it.
   - Never print, log or commit these files, or echo their values in commands.
   - `env.featherless_key()` reads either variable name.
 - **Git:** commit on a branch when asked. Don't push or open pull requests; the maintainer

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-## Description: Run the whole pipeline: checks, data, train (GPU or Fireworks, per FT_TRACK), eval, report, push.
+## Description: Run the whole pipeline: checks, data, train (GPU or Fireworks, per FT_TRACK), eval, report, push. With FT_PURPOSE=evaluate: checks, data, eval of the published model on FT_PROVIDER, report.
 ## Usage: ft-run [--skip-push]
 ## Example: ddev ft-run\nddev ft-run --skip-push
 
@@ -12,10 +12,24 @@ for arg in "$@"; do
   [[ "$arg" == "--skip-push" ]] && skip_push=1
 done
 
-track="$(grep -E '^FT_TRACK=' .ddev/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' ")"
+answer() { { grep -E "^$1=" .ddev/.env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | tr -d "\"' "; }
+track="$(answer FT_TRACK)"
+purpose="$(answer FT_PURPOSE)"
 
 ddev ft doctor
 ddev ft data
+
+if [[ "$purpose" == "evaluate" ]]; then
+  # Score the published fine-tune where FT_PROVIDER says (Featherless or FreelyGive's RunPod endpoint).
+  ddev ft eval
+  # The same comparisons as a training run, on Featherless (skipped without a Featherless key).
+  ddev ft eval --base || echo "Base-model eval failed; continuing."
+  ddev ft eval --base --skill skills/drupal-di/SKILL.md || echo "Base-model + skill eval failed; continuing."
+  ddev ft report
+  echo "Answers and check results per case are in runs/eval-*/eval/. Try one class with: ddev ft refactor FILE"
+  exit 0
+fi
+
 # The base model's score on the same eval set, for comparison (needs the Featherless key).
 ddev ft eval --base || echo "Base-model eval failed; continuing."
 # The base model with the DI skill in its prompt: can prompting alone match the fine-tune?

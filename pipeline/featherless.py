@@ -1,4 +1,4 @@
-"""Minimal client for OpenAI-compatible chat APIs: Featherless (default) and Fireworks."""
+"""Minimal client for OpenAI-compatible chat APIs: Featherless (default), Fireworks and RunPod."""
 
 import json
 import time
@@ -8,9 +8,11 @@ import urllib.request
 from . import env
 
 API = "https://api.featherless.ai/v1"
+# name -> (display name, base URL, key getter, key variable). The RunPod URL is read when called.
 PROVIDERS = {
-    "featherless": (API, env.featherless_key, "FEATHERLESS_API_KEY"),
-    "fireworks": ("https://api.fireworks.ai/inference/v1", env.fireworks_key, "FIREWORKS_API_KEY"),
+    "featherless": ("Featherless", lambda: API, env.featherless_key, "FEATHERLESS_API_KEY"),
+    "fireworks": ("Fireworks", lambda: "https://api.fireworks.ai/inference/v1", env.fireworks_key, "FIREWORKS_API_KEY"),
+    "runpod": ("RunPod", env.runpod_endpoint, env.runpod_key, "RUNPOD_API_KEY"),
 }
 # Words in an error body that mean "try again later" rather than "this request is wrong".
 TRANSIENT = ("concurrency", "rate limit", "too many", "overload", "busy", "unavailable", "timeout", "try again")
@@ -30,11 +32,10 @@ def chat(model, messages, *, provider="featherless", api_base=None, api_key=None
     if api_base:
         api, name, key = api_base.rstrip("/"), api_base, api_key or ""
     else:
-        api, get_key, key_name = PROVIDERS[provider]
-        name = provider.capitalize()
-        key = get_key()
+        name, get_api, get_key, key_name = PROVIDERS[provider]
+        api, key = get_api().rstrip("/"), get_key()
         if not key:
-            raise FeatherlessError(f"No {name} key: set {key_name} in .ddev/.env.")
+            raise FeatherlessError(f"No {name} key: set {key_name} in .ddev/.env or .env.")
     body = {
         "model": model,
         "messages": messages,

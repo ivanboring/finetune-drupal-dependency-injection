@@ -5,6 +5,11 @@ import os
 from .paths import ROOT
 
 DEFAULT_BASE_MODEL = "Qwen/Qwen3.5-4B"
+# The fine-tune this project publishes; the default model for `ft eval` and `ft refactor`.
+PUBLISHED = "ivanboring/drupal-di-qwen3.5-4b"
+# FreelyGive's RunPod Serverless endpoint (vLLM worker) serving PUBLISHED. Calls need a
+# FreelyGive RunPod key; FT_RUNPOD_ENDPOINT and FT_RUNPOD_MODEL override these.
+FREELYGIVE_RUNPOD = "https://api.runpod.ai/v2/vhuyvrtfawc5us/openai/v1"
 
 # Base models Fireworks can fine-tune (Hugging Face id -> Fireworks id). Qwen3.5 isn't one.
 FIREWORKS_MODELS = {
@@ -32,10 +37,17 @@ def _parse(path):
 
 
 def load():
-    """Fill os.environ from .ddev/.env and .env without overriding real env vars."""
+    """Fill os.environ from .ddev/.env and .env without overriding values that are set.
+
+    An empty value counts as unset, so a question left blank in the installer (written
+    as KEY="" to .ddev/.env, which DDEV also exports) can be filled from .env.
+    """
     for path in (ROOT / ".ddev" / ".env", ROOT / ".env"):
         for key, value in _parse(path).items():
-            os.environ.setdefault(key, value)
+            if value and not os.environ.get(key):
+                os.environ[key] = value
+            else:
+                os.environ.setdefault(key, value)
 
 
 def featherless_key():
@@ -44,6 +56,31 @@ def featherless_key():
 
 def fireworks_key():
     return os.environ.get("FIREWORKS_API_KEY") or ""
+
+
+def runpod_key():
+    return os.environ.get("RUNPOD_API_KEY") or ""
+
+
+def runpod_endpoint():
+    return os.environ.get("FT_RUNPOD_ENDPOINT") or FREELYGIVE_RUNPOD
+
+
+def purpose():
+    """What this install is for: "finetune" (the default) or "evaluate" (test an existing model)."""
+    return (os.environ.get("FT_PURPOSE") or "finetune").strip().lower()
+
+
+def provider():
+    """Where `ft eval` and `ft refactor` send requests by default: "featherless" or "runpod"."""
+    return (os.environ.get("FT_PROVIDER") or "featherless").strip().lower()
+
+
+def default_model(provider_name):
+    """The model to test when none is given: the published fine-tune, under the provider's name for it."""
+    if provider_name == "runpod":
+        return os.environ.get("FT_RUNPOD_MODEL") or PUBLISHED
+    return PUBLISHED
 
 
 def track():

@@ -16,15 +16,17 @@ HELP = """Fine-tune pipeline commands (run with `ddev ft <command>`):
                        --models A B   --variants bare context   --cases GreetingBlock   --thinking
   data               Build data/train.jsonl, val.jsonl and eval.jsonl from Drupal core.
                        --modules N (quick test on a few modules)   --eval-limit 200
-  eval               Score a model on data/eval.jsonl.
-                       --model ID (served by Featherless)   --base (FT_BASE_MODEL on Featherless)
-                       --provider fireworks (with --model accounts/<account>/models/<id>)
+  eval               Score a model on data/eval.jsonl. Without --model, --base or --run: the
+                       published fine-tune on FT_PROVIDER (featherless, or runpod: FreelyGive's endpoint).
+                       --model ID   --base (FT_BASE_MODEL on Featherless)
+                       --provider featherless|fireworks|runpod (Fireworks: --model accounts/<account>/models/<id>)
+                       --endpoint URL (any OpenAI-compatible server, e.g. a local vLLM; with --model NAME)
                        --skill skills/drupal-di/SKILL.md (base model + skill, for comparison)
                        --run NAME|latest (a trained run)
                        --workers 2   --limit N   --sources reverse real smoke leave_alone
   report             Table of every eval result so far.
   refactor FILE      Refactor one class with the exact training prompt and run the checks on the answer.
-                       --model ID (default: the published model)   --provider featherless|fireworks
+                       --model ID (default: the published model)   --provider featherless|fireworks|runpod
                        --endpoint URL (any OpenAI-compatible server, e.g. a local vLLM)   --write
   opencode           Write .opencode/opencode.json so `ddev opencode` uses the models on Featherless.
 
@@ -48,13 +50,26 @@ def doctor(_args):
     rows = [
         ("vendor/ installed", (ROOT / "vendor" / "autoload.php").is_file(), "run `ddev composer install`"),
         ("check site installed", BASE_DB.is_file(), "run `ddev ft setup`"),
-        ("track", True, env.track()),
-        ("base model", True, env.base_model()),
-        ("Featherless key", bool(env.featherless_key()), "set FEATHERLESS_API_KEY in .ddev/.env (needed for smoke/baselines)"),
-        ("Hugging Face token", bool(os.environ.get("HF_TOKEN")), "set HF_TOKEN in .ddev/.env (needed to push)"),
-        ("Hugging Face repo", bool(os.environ.get("FT_HF_REPO")), "set FT_HF_REPO in .ddev/.env (needed to push)"),
+        ("purpose", True, env.purpose()),
     ]
-    if env.track() == "fireworks":
+    if env.purpose() == "evaluate":
+        rows += [
+            ("provider", True, env.provider()),
+            ("model under test", True, env.default_model(env.provider())),
+        ]
+        if env.provider() == "runpod":
+            rows.append(("RunPod key", bool(env.runpod_key()), "set RUNPOD_API_KEY in .ddev/.env or .env"))
+        rows.append(("Featherless key", bool(env.featherless_key()) or env.provider() != "featherless",
+                     "set FEATHERLESS_API_KEY in .ddev/.env or .env"))
+    else:
+        rows += [
+            ("track", True, env.track()),
+            ("base model", True, env.base_model()),
+            ("Featherless key", bool(env.featherless_key()), "set FEATHERLESS_API_KEY in .ddev/.env (needed for smoke/baselines)"),
+            ("Hugging Face token", bool(os.environ.get("HF_TOKEN")), "set HF_TOKEN in .ddev/.env (needed to push)"),
+            ("Hugging Face repo", bool(os.environ.get("FT_HF_REPO")), "set FT_HF_REPO in .ddev/.env (needed to push)"),
+        ]
+    if env.purpose() != "evaluate" and env.track() == "fireworks":
         rows += [
             ("Fireworks base model", env.base_model() in env.FIREWORKS_MODELS,
              "Fireworks can't fine-tune it; set FT_BASE_MODEL to " + " or ".join(env.FIREWORKS_MODELS)),
@@ -65,7 +80,8 @@ def doctor(_args):
         ]
     bad = 0
     for name, ok, hint in rows:
-        print(f"{'✓' if ok else '✗'} {name}: {hint if not ok or name in ('track', 'base model') else 'ok'}")
+        info = name in ("purpose", "provider", "model under test", "track", "base model")
+        print(f"{'✓' if ok else '✗'} {name}: {hint if not ok or info else 'ok'}")
         bad += 0 if ok else 1
     if not rows[0][1] or not rows[1][1]:
         sys.exit(1)
@@ -106,7 +122,10 @@ def main(argv=None):
     p.add_argument("--model")
     p.add_argument("--run")
     p.add_argument("--base", action="store_true", help="the FT_BASE_MODEL via Featherless (skipped without a key)")
-    p.add_argument("--provider", default="featherless", choices=["featherless", "fireworks"])
+    p.add_argument("--provider", choices=["featherless", "fireworks", "runpod"],
+                   help="default: FT_PROVIDER from .ddev/.env (featherless)")
+    p.add_argument("--endpoint", help="OpenAI-compatible base URL, e.g. http://host.docker.internal:8000/v1")
+    p.add_argument("--api-key-env", help="environment variable holding the endpoint's key, if it needs one")
     p.add_argument("--skill", help="add a skill file to the system prompt, e.g. skills/drupal-di/SKILL.md")
     p.add_argument("--variant", default="context", choices=["bare", "context"])
     p.add_argument("--workers", type=int, default=2)
@@ -117,7 +136,8 @@ def main(argv=None):
     p = sub.add_parser("refactor")
     p.add_argument("file")
     p.add_argument("--model", help="model ID (default: ivanboring/drupal-di-qwen3.5-4b)")
-    p.add_argument("--provider", default="featherless", choices=["featherless", "fireworks"])
+    p.add_argument("--provider", choices=["featherless", "fireworks", "runpod"],
+                   help="default: FT_PROVIDER from .ddev/.env (featherless)")
     p.add_argument("--endpoint", help="OpenAI-compatible base URL, e.g. http://host.docker.internal:8000/v1")
     p.add_argument("--api-key-env", help="environment variable holding the endpoint's key, if it needs one")
     p.add_argument("--variant", default="context", choices=["bare", "context"])

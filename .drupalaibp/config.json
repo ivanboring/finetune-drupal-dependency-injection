@@ -1,74 +1,157 @@
 {
   "label": "Drupal DI fine-tune",
-  "description": "Fine-tune and evaluate a small model that refactors \\Drupal:: calls into dependency injection, then push it to Hugging Face.",
+  "description": "Fine-tune and evaluate a small model that refactors \\Drupal:: calls into dependency injection, then push it to Hugging Face. Or just test the published model.",
   "ddev_project_type": "php",
   "docroot": "web",
   "is_drupal": false,
-  "agents": ["opencode"],
+  "agents": [
+    "opencode"
+  ],
   "composer_stability": "stable",
   "questions": [
+    {
+      "env": "FT_PURPOSE",
+      "label": "What is this install for: finetune (build data, train, evaluate and push a model) or evaluate (test the published model: evals and single-file refactors)",
+      "type": "single-select-options",
+      "select_options": [
+        "finetune",
+        "evaluate"
+      ],
+      "default": "finetune"
+    },
     {
       "env": "FT_TRACK",
       "label": "Where to train: gpu (this machine's NVIDIA GPU) or fireworks (Fireworks AI, no GPU needed)",
       "type": "single-select-options",
-      "select_options": ["gpu", "fireworks"],
-      "default": "gpu"
+      "select_options": [
+        "gpu",
+        "fireworks"
+      ],
+      "default": "gpu",
+      "depends_on": {
+        "env": "FT_PURPOSE",
+        "equals": "finetune"
+      }
     },
     {
       "env": "FT_BASE_MODEL",
       "label": "Base model to fine-tune (Fireworks track: Qwen/Qwen3-4B-Instruct-2507; change later in .ddev/.env)",
       "type": "single-select-options",
-      "select_options": ["Qwen/Qwen3.5-4B", "Qwen/Qwen3.5-9B", "google/gemma-4-E4B-it", "Qwen/Qwen3-4B-Instruct-2507"],
-      "default": "Qwen/Qwen3.5-4B"
+      "select_options": [
+        "Qwen/Qwen3.5-4B",
+        "Qwen/Qwen3.5-9B",
+        "google/gemma-4-E4B-it",
+        "Qwen/Qwen3-4B-Instruct-2507"
+      ],
+      "default": "Qwen/Qwen3.5-4B",
+      "depends_on": {
+        "env": "FT_PURPOSE",
+        "equals": "finetune"
+      }
     },
     {
       "env": "HF_TOKEN",
       "label": "Hugging Face token with write access (stored in .ddev/.env, never committed)",
-      "type": "password"
+      "type": "password",
+      "depends_on": {
+        "env": "FT_PURPOSE",
+        "equals": "finetune"
+      }
     },
     {
       "env": "FT_HF_REPO",
       "label": "Hugging Face repo for the merged model, e.g. your-name/drupal-di-qwen3.5-4b (empty = don't push)",
       "type": "text",
-      "default": ""
+      "default": "",
+      "depends_on": {
+        "env": "FT_PURPOSE",
+        "equals": "finetune"
+      }
     },
     {
       "env": "FT_HF_PRIVATE",
       "label": "Create the Hugging Face repo as private?",
       "type": "single-select-options",
-      "select_options": ["true", "false"],
-      "default": "true"
+      "select_options": [
+        "true",
+        "false"
+      ],
+      "default": "true",
+      "depends_on": {
+        "env": "FT_PURPOSE",
+        "equals": "finetune"
+      }
+    },
+    {
+      "env": "FT_PROVIDER",
+      "label": "Where the model under test runs: featherless (with your Featherless key) or runpod (FreelyGive's RunPod endpoint, needs a FreelyGive RunPod key)",
+      "type": "single-select-options",
+      "select_options": [
+        "featherless",
+        "runpod"
+      ],
+      "default": "featherless",
+      "depends_on": {
+        "env": "FT_PURPOSE",
+        "equals": "evaluate"
+      }
+    },
+    {
+      "env": "RUNPOD_API_KEY",
+      "label": "FreelyGive RunPod API key (leave empty if RUNPOD_API_KEY is already in the project's .env; stored in .ddev/.env)",
+      "type": "password",
+      "depends_on": {
+        "env": "FT_PROVIDER",
+        "equals": "runpod"
+      }
     },
     {
       "env": "FEATHERLESS_API_KEY",
-      "label": "Featherless API key for evals and for OpenCode (optional; stored in .ddev/.env)",
+      "label": "Featherless API key: runs the base-model comparison, OpenCode, and the model under test if you chose featherless (optional; stored in .ddev/.env)",
       "type": "password"
     },
     {
       "env": "FIREWORKS_API_KEY",
-      "label": "Fireworks API key (Fireworks track only; stored in .ddev/.env)",
-      "type": "password"
+      "label": "Fireworks API key (stored in .ddev/.env)",
+      "type": "password",
+      "depends_on": {
+        "env": "FT_TRACK",
+        "equals": "fireworks"
+      }
     },
     {
       "env": "FIREWORKS_ACCOUNT_ID",
-      "label": "Fireworks account ID, shown in the Fireworks dashboard (Fireworks track only)",
+      "label": "Fireworks account ID, shown in the Fireworks dashboard",
       "type": "text",
-      "default": ""
+      "default": "",
+      "depends_on": {
+        "env": "FT_TRACK",
+        "equals": "fireworks"
+      }
     }
   ],
   "hooks": {
     "before_ddev_start": [
-      { "script": "./scripts/gpu-host-check.sh", "weight": 0, "where": "host" }
+      {
+        "script": "./scripts/gpu-host-check.sh",
+        "weight": 0,
+        "where": "host"
+      }
     ],
     "ddev_started": [
-      { "script": "./scripts/setup.sh", "weight": 10, "where": "web" }
+      {
+        "script": "./scripts/setup.sh",
+        "weight": 10,
+        "where": "web"
+      }
     ]
   },
   "handoff_command": "ddev ft-run",
   "append_welcome_text": [
-    "Next steps:",
-    "  ddev ft smoke      score base models on the smoke-test cases (needs FEATHERLESS_API_KEY)",
-    "  ddev ft-run        build data, train (GPU or Fireworks, per FT_TRACK), evaluate, report and push",
+    "Purpose: {FT_PURPOSE}. Next steps:",
+    "  ddev ft-run        finetune: data, train (per FT_TRACK), evaluate, report, push",
+    "                     evaluate: data, score the published model on FT_PROVIDER, report",
+    "  ddev ft refactor FILE   refactor one class with the model under test and check the result",
     "  ddev opencode      try the fine-tuned model on Featherless (needs FEATHERLESS_API_KEY)",
     "  ddev ft help       every pipeline command"
   ]

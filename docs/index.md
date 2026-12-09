@@ -143,10 +143,28 @@ ddev ft refactor playground/di_playground/src/Plugin/Block/RecentArticlesBlock.p
 ```
 
 It prints the diff and each check's result, and saves the prompt, answer and result in
-`runs/refactor/`. Without `--endpoint`, it uses the published model on Featherless; add
+`runs/refactor/`. Without `--endpoint`, it uses the published model on the provider you chose
+at install (`FT_PROVIDER`: Featherless, or FreelyGive's RunPod endpoint with `runpod`); add
 `--write` to overwrite the file. It works on any class the project's check site can load:
 Drupal core, `smoke/` and `playground/`. Setup enables the playground module there; on an
 older install, run `ddev ft setup` once.
+
+### Install only to test the model
+
+The installer's first question is what the install is for. Answer `evaluate` to skip
+everything about training: no GPU check, no Hugging Face questions. It then asks where the
+model under test runs:
+
+- **`featherless`:** the published model on Featherless, with your Featherless key.
+- **`runpod`:** FreelyGive's RunPod endpoint, with a FreelyGive RunPod API key. Give the key
+  at the prompt, or leave it empty if `RUNPOD_API_KEY` is already in the project's `.env`.
+
+After install, `ddev ft refactor FILE` refactors one class with that model, and `ddev ft-run`
+builds the eval set, scores the model on it, adds the base-model comparisons (on Featherless,
+if you gave a Featherless key) and prints the report. Building the eval set checks every case
+with PHPStan and takes a while; for a quicker look, run `ddev ft data --modules 6 --eval-limit 20`
+and `ddev ft eval --limit 10` instead. The RunPod endpoint scales to zero when idle, so the
+first request can wait a minute or more while it starts.
 
 ### Getting good results
 

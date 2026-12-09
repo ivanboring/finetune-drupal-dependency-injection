@@ -1,7 +1,10 @@
 """`ddev ft eval` and `ddev ft report`: score models on data/eval.jsonl.
 
 Two kinds of answers are scored with the same checks:
-  --model ID   a model served by Featherless (a base model, or your pushed fine-tune)
+  --model ID   a model served by Featherless (a base model, or your pushed fine-tune), by
+               Fireworks (--provider fireworks), by FreelyGive's RunPod endpoint (--provider
+               runpod), or by any OpenAI-compatible server (--endpoint URL, e.g. a local vLLM).
+               Without --model: the published fine-tune on FT_PROVIDER.
   --run NAME   a trained run's runs/<run>/generations.jsonl (from `ddev ft-gpu generate`)
 
 --skill FILE adds a skill document (such as skills/drupal-di/SKILL.md) to the system prompt
@@ -13,6 +16,7 @@ Results go to runs/<run>/eval/ (results.jsonl, summary.json, summary.txt).
 
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -74,8 +78,17 @@ def run(args):
             return
         args.provider = "featherless"
         args.model = env.base_model()
-    if bool(args.model) == bool(args.run):
-        raise SystemExit("Pass either --model ID (Featherless), --base, or --run NAME (trained run).")
+    args.provider = args.provider or env.provider()
+    if args.model and args.run:
+        raise SystemExit("Pass either --model ID, --base, or --run NAME (trained run), not several.")
+    if not args.model and not args.run:
+        if args.endpoint:
+            raise SystemExit("--endpoint needs --model NAME: the name the server serves the model under.")
+        args.model = env.default_model(args.provider)
+    if args.model and not args.endpoint:
+        name, _, get_key, key_name = featherless.PROVIDERS[args.provider]
+        if not get_key():
+            raise SystemExit(f"No {name} key: set {key_name} in .ddev/.env or .env.")
     if args.skill and args.run:
         raise SystemExit("--skill works with --model or --base: a trained run's answers are already generated.")
     skill_name, skill_text = _skill(args.skill) if args.skill else (None, None)
@@ -96,7 +109,7 @@ def run(args):
         suffix = f"-skill-{_slug(skill_name)}" if skill_name else ""
         run_dir = RUNS / f"eval-{_slug(args.model.split('/')[-1])}{suffix}-{time.strftime('%Y%m%d-%H%M%S')}"
         run_dir.mkdir(parents=True)
-        (run_dir / "run.json").write_text(json.dumps({"model": args.model, "served_by": args.provider,
+        (run_dir / "run.json").write_text(json.dumps({"model": args.model, "served_by": args.endpoint or args.provider,
                                                      "variant": args.variant, "skill": args.skill}, indent=2))
         label = f"{args.model} + skill {skill_name}" if skill_name else args.model
     out_dir = run_dir / "eval"
@@ -110,9 +123,10 @@ def run(args):
                 gen = generations.get(case["id"])
                 yield case, ({"text": gen["text"], "seconds": gen.get("seconds")} if gen else None)
             return
+        key = os.environ.get(args.api_key_env, "") if args.api_key_env else None
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             futures = {pool.submit(featherless.chat, args.model, _messages(c, args.variant, skill_text),
-                                   provider=args.provider): c
+                                   provider=args.provider, api_base=args.endpoint, api_key=key): c
                        for c in case_list}
             for future in as_completed(futures):
                 case = futures[future]

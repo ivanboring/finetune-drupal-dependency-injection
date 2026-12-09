@@ -7,8 +7,13 @@ set -uo pipefail
 say()  { printf '%s\n' "$*"; }
 warn() { printf '⚠ %s\n' "$*"; }
 
-# Host hooks don't get the installer's answers as variables; read the track from .ddev/.env.
-track="$(grep -E '^FT_TRACK=' .ddev/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"' ")"
+# Host hooks don't get the installer's answers as variables; read them from .ddev/.env.
+answer() { { grep -E "^$1=" .ddev/.env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | tr -d "\"' "; }
+if [[ "$(answer FT_PURPOSE)" == "evaluate" ]]; then
+  say "Evaluate install: the model runs on $(answer FT_PROVIDER), so this machine needs no GPU."
+  exit 0
+fi
+track="$(answer FT_TRACK)"
 if [[ "$track" == "fireworks" ]]; then
   say "Fireworks track: training runs on Fireworks AI, so this machine needs no GPU."
   exit 0

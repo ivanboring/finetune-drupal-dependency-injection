@@ -4,8 +4,9 @@ Builds the same messages as training and the evals (system prompt, file, service
 entry, facts from php/context.php), sends them to a model, saves the answer and runs the
 eval checks on it (lint, phpstan-drupal, container instantiation).
 
-The model can be on Featherless (default), on Fireworks (--provider fireworks), or on any
-OpenAI-compatible server (--endpoint, e.g. a local vLLM). The class must be loadable by the
+The model can be on Featherless, on FreelyGive's RunPod endpoint (--provider runpod), on
+Fireworks (--provider fireworks), or on any OpenAI-compatible server (--endpoint, e.g. a local
+vLLM). The default provider is FT_PROVIDER from .ddev/.env. The class must be loadable by the
 check site: Drupal core, the smoke module, or the di_playground module.
 """
 
@@ -15,10 +16,8 @@ import os
 import time
 from pathlib import Path
 
-from . import cases, checks, extract, featherless, prompt
+from . import cases, checks, env, extract, featherless, prompt
 from .paths import ROOT, RUNS
-
-PUBLISHED = "ivanboring/drupal-di-qwen3.5-4b"
 
 
 def _resolve(path):
@@ -41,8 +40,9 @@ def run(args):
         print("Note: there are no injectable \\Drupal calls here, so the right answer is no change.")
     cases.with_baselines([case])
 
-    model = args.model or PUBLISHED
-    where = args.endpoint or args.provider
+    provider = args.provider or env.provider()
+    model = args.model or env.default_model(provider)
+    where = args.endpoint or provider
     messages = prompt.messages(case, args.variant)
     out_dir = RUNS / "refactor" / f"{time.strftime('%Y%m%d-%H%M%S')}-{file.stem}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -51,7 +51,7 @@ def run(args):
     print(f"Asking {model} ({where}) to refactor {case['class']} [{case['type']}]...", flush=True)
     key = os.environ.get(args.api_key_env, "") if args.api_key_env else None
     try:
-        reply = featherless.chat(model, messages, provider=args.provider, api_base=args.endpoint,
+        reply = featherless.chat(model, messages, provider=provider, api_base=args.endpoint,
                                  api_key=key, max_tokens=args.max_tokens)
     except featherless.FeatherlessError as e:
         raise SystemExit(str(e))

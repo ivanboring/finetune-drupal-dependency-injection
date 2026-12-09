@@ -32,19 +32,25 @@ On a fresh Linux machine (Ubuntu 20.04+, Debian 11+, Fedora 38+ or RHEL 9+), OLI
 Docker, DDEV and git itself; it needs `sudo` and internet access. Add `--ref <branch>` to
 install a branch.
 
-OLI reads `.drupalaibp/config.json` and asks for:
+OLI reads `.drupalaibp/config.json` and asks for the settings below. The first question
+decides which of the others it asks.
 
 | Setting | What it is for |
 |---|---|
-| `FT_TRACK` | Where training runs: `gpu` (a local NVIDIA GPU, the default) or `fireworks` ([Fireworks AI](https://fireworks.ai), no GPU needed). See [the docs](docs/index.md#train-your-own-model). |
-| `FT_BASE_MODEL` | Base model to fine-tune. Choose from Qwen3.5-4B (default), Qwen3.5-9B, Gemma 4 E4B or Qwen3-4B-Instruct-2507. `--model` overrides it per command. |
-| `HF_TOKEN` | Hugging Face token. Needs write access to push the model. |
-| `FT_HF_REPO` | Hugging Face repo to push to, for example `you/drupal-di-qwen3.5-4b`. |
-| `FT_HF_PRIVATE` | Make the Hugging Face repo private (`true`/`false`). |
-| `FEATHERLESS_API_KEY` | Featherless key. Used to score base models and your pushed model. |
-| `FIREWORKS_API_KEY`, `FIREWORKS_ACCOUNT_ID` | Fireworks track only. The track can fine-tune Qwen3-4B-Instruct-2507, Qwen3-4B or Qwen3-8B, not Qwen3.5. |
+| `FT_PURPOSE` | `finetune` (the default: build data, train, evaluate and push your own model) or `evaluate` (test the published model with evals and single-file refactors; no GPU, no training). |
+| `FT_PROVIDER` | Evaluate only. Where the model under test runs: `featherless` (your Featherless key) or `runpod` (FreelyGive's RunPod endpoint). |
+| `RUNPOD_API_KEY` | Evaluate with `runpod` only. A FreelyGive RunPod API key. Leave it empty if it's already in the project's `.env`. |
+| `FT_TRACK` | Fine-tune only. Where training runs: `gpu` (a local NVIDIA GPU, the default) or `fireworks` ([Fireworks AI](https://fireworks.ai), no GPU needed). See [the docs](docs/index.md#train-your-own-model). |
+| `FT_BASE_MODEL` | Fine-tune only. Base model to fine-tune. Choose from Qwen3.5-4B (default), Qwen3.5-9B, Gemma 4 E4B or Qwen3-4B-Instruct-2507. `--model` overrides it per command. |
+| `HF_TOKEN` | Fine-tune only. Hugging Face token. Needs write access to push the model. |
+| `FT_HF_REPO` | Fine-tune only. Hugging Face repo to push to, for example `you/drupal-di-qwen3.5-4b`. |
+| `FT_HF_PRIVATE` | Fine-tune only. Make the Hugging Face repo private (`true`/`false`). |
+| `FEATHERLESS_API_KEY` | Featherless key. Used to score base models (the comparison rows), your pushed model, and the model under test when `FT_PROVIDER=featherless`. |
+| `FIREWORKS_API_KEY`, `FIREWORKS_ACCOUNT_ID` | Fine-tune, Fireworks track only. The track can fine-tune Qwen3-4B-Instruct-2507, Qwen3-4B or Qwen3-8B, not Qwen3.5. |
 
-The answers are saved in `.ddev/.env`, which is gitignored.
+The answers are saved in `.ddev/.env`, which is gitignored. Questions that weren't asked are
+saved empty; `ddev ft` then falls back to the same variable in the project's `.env`. Re-running
+the installer asks every question again, including the keys.
 
 OLI then starts DDEV with only the web container, which provides PHP 8.3 and Python 3. It
 runs `scripts/setup.sh`, which:
@@ -82,6 +88,10 @@ ddev ft-run --skip-push
 On the Fireworks track, `ft-run` runs data → base-model eval → `ft-fw train` → download →
 merge → report → push. The fine-tune is scored once it's served; see `docs/fireworks.md`.
 
+With `FT_PURPOSE=evaluate`, `ft-run` runs data → eval of the published model on `FT_PROVIDER`
+→ base-model and base + skill evals on Featherless (skipped without a Featherless key) → report.
+To test one class instead: `ddev ft refactor FILE`.
+
 ## Commands
 
 Run `ddev ft help` and `ddev ft-gpu --help` for every option.
@@ -97,10 +107,11 @@ Run `ddev ft help` and `ddev ft-gpu --help` for every option.
 | `ddev ft data` | Build `data/train.jsonl`, `val.jsonl` and `eval.jsonl` from Drupal core. Pass `--modules 6` for a quick test. |
 | `ddev ft eval --base` | Score `FT_BASE_MODEL` via Featherless. |
 | `ddev ft eval --base --skill skills/drupal-di/SKILL.md` | The same, with a DI skill added to the system prompt: the "just prompt it" comparison. |
-| `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. |
+| `ddev ft eval` | Score the published fine-tune on `FT_PROVIDER` (Featherless by default, or FreelyGive's RunPod endpoint). |
+| `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. `--provider runpod` for the RunPod endpoint, `--endpoint URL --model NAME` for any OpenAI-compatible server. |
 | `ddev ft eval --run latest` | Score a trained run's generations. |
 | `ddev ft report` | Table of all eval results. |
-| `ddev ft refactor FILE` | Refactor one class with the exact training prompt (system prompt, file, services.yml entry, facts) and run the eval checks on the answer. `--endpoint URL` for any OpenAI-compatible server (a local vLLM), `--write` to save it. |
+| `ddev ft refactor FILE` | Refactor one class with the exact training prompt (system prompt, file, services.yml entry, facts) and run the eval checks on the answer. Uses `FT_PROVIDER` by default; `--provider`, or `--endpoint URL` for any OpenAI-compatible server (a local vLLM); `--write` to save it. |
 | `ddev ft opencode` | Write `.opencode/opencode.json` so `ddev opencode` runs the models on Featherless. Setup runs it. |
 
 **Trainer container (`ddev ft-gpu ...`):**

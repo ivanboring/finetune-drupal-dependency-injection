@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ae803cbf99f785c617cbfec1a6a5650b",
+    "content-hash": "0dd1b129b8301dec85edccf30c63bd7a",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -1424,6 +1424,125 @@
                 "GPL-2.0-or-later"
             ],
             "description": "Core and its dependencies with known-compatible minor versions. Require this project INSTEAD OF drupal/core."
+        },
+        {
+            "name": "drupal/tmgmt",
+            "version": "1.20.0",
+            "source": {
+                "type": "git",
+                "url": "https://git.drupalcode.org/project/tmgmt.git",
+                "reference": "8.x-1.20"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://ftp.drupal.org/files/projects/tmgmt-8.x-1.20.zip",
+                "reference": "8.x-1.20",
+                "shasum": "2e2cce174dba6ba011f4ab727c9c59fc13760734"
+            },
+            "require": {
+                "drupal/core": "^10.3 || ^11"
+            },
+            "require-dev": {
+                "drupal/metatag": "2.0.x-dev || 1.x-dev",
+                "drupal/paragraphs": "1.x-dev",
+                "drupal/pathauto": "1.x-dev",
+                "drupal/tmgmt_content": "*",
+                "drupal/tmgmt_file": "*",
+                "drupal/tmgmt_language_combination": "*",
+                "drupal/tmgmt_local": "*",
+                "drupal/tmgmt_locale": "*",
+                "drupal/toolbar": "*",
+                "drupal/webform": "6.1.x-dev || 6.2.x-dev || 6.3.x-dev"
+            },
+            "type": "drupal-module",
+            "extra": {
+                "drupal": {
+                    "version": "8.x-1.20",
+                    "datestamp": "1796234789",
+                    "security-coverage": {
+                        "status": "covered",
+                        "message": "Covered by Drupal's security advisory policy"
+                    }
+                }
+            },
+            "notification-url": "https://packages.drupal.org/8/downloads",
+            "license": [
+                "GPL-2.0+"
+            ],
+            "authors": [
+                {
+                    "name": "berdir",
+                    "homepage": "https://www.drupal.org/user/214652"
+                },
+                {
+                    "name": "claudiu.cristea",
+                    "homepage": "https://www.drupal.org/user/56348"
+                },
+                {
+                    "name": "miro_dietiker",
+                    "homepage": "https://www.drupal.org/user/227761"
+                }
+            ],
+            "description": "Translation Management Tool",
+            "homepage": "https://www.drupal.org/project/tmgmt",
+            "keywords": [
+                "Actively maintained"
+            ],
+            "support": {
+                "source": "https://git.drupalcode.org/project/tmgmt"
+            },
+            "published-time": "2026-12-02T15:44:09+00:00"
+        },
+        {
+            "name": "drupal/tmgmt_deepl",
+            "version": "2.2.17",
+            "source": {
+                "type": "git",
+                "url": "https://git.drupalcode.org/project/tmgmt_deepl.git",
+                "reference": "2.2.17"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://ftp.drupal.org/files/projects/tmgmt_deepl-2.2.17.zip",
+                "reference": "2.2.17",
+                "shasum": "af9d165675ffe4589dea38e6d6c5b956a6db2458"
+            },
+            "require": {
+                "drupal/core": "^10.2 || ^11",
+                "drupal/tmgmt": "^1.0"
+            },
+            "type": "drupal-module",
+            "extra": {
+                "drupal": {
+                    "version": "2.2.17",
+                    "datestamp": "1782194900",
+                    "security-coverage": {
+                        "status": "covered",
+                        "message": "Covered by Drupal's security advisory policy"
+                    }
+                }
+            },
+            "notification-url": "https://packages.drupal.org/8/downloads",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "steffenr",
+                    "homepage": "https://www.drupal.org/user/244597"
+                }
+            ],
+            "description": "TMGMT Translator DeepL",
+            "homepage": "https://drupal.org/project/tmgmt_deepl",
+            "keywords": [
+                "Actively maintained",
+                "Integrations"
+            ],
+            "support": {
+                "source": "https://git.drupalcode.org/project/tmgmt_deepl",
+                "issues": "https://www.drupal.org/project/issues/tmgmt_deepl"
+            },
+            "published-time": "2026-06-23T06:07:59+00:00"
         },
         {
             "name": "drush/drush",

@@ -17,7 +17,7 @@ from . import env
 from .featherless import API
 from .paths import ROOT
 
-PUBLISHED = "ivanboring/drupal-di-qwen3.5-4b"
+PUBLISHED = env.PUBLISHED
 CONFIG = ROOT / ".opencode" / "opencode.json"
 
 
