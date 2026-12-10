@@ -2,9 +2,12 @@
 
 Two kinds of answers are scored with the same checks:
   --model ID   a model served by Featherless (a base model, or your pushed fine-tune), by
-               Fireworks (--provider fireworks), by FreelyGive's RunPod endpoint (--provider
-               runpod), or by any OpenAI-compatible server (--endpoint URL, e.g. a local vLLM).
-               Without --model: the published fine-tune on FT_PROVIDER.
+               Fireworks (--provider fireworks), by the installer's model endpoint (--provider
+               endpoint: DI_LLM_BASE_URL, FreelyGive's RunPod endpoint by default), or by any
+               OpenAI-compatible server (--endpoint URL, e.g. a local vLLM). Without --model:
+               the published fine-tune, on the endpoint if the installer set one up.
+  --base       the base model: on DI_EVAL_BASE_URL (FreelyGive's RunPod endpoint for it) when
+               set, else on Featherless.
   --run NAME   a trained run's runs/<run>/generations.jsonl (from `ddev ft-gpu generate`)
 
 --skill FILE adds a skill document (such as skills/drupal-di/SKILL.md) to the system prompt
@@ -23,6 +26,14 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import checks, env, featherless, prompt
 from .paths import DATA, ROOT, RUNS
+
+
+# HTTP statuses that mean every request will fail: stop the eval.
+FATAL = {
+    401: "Key rejected: check RUNPOD_API (or the provider's key) in .ddev/.env, then `ddev restart`.",
+    403: "The key is valid but has no access: a RunPod key needs Read/Write on this endpoint.",
+    404: "URL or model not found: check DI_LLM_BASE_URL and DI_LLM_MODEL (or --endpoint and --model).",
+}
 
 
 def _slug(text):
@@ -73,11 +84,15 @@ def _resolve_run(name):
 
 def run(args):
     if args.base:
-        if not env.featherless_key():
-            print("No Featherless key: skipping the base-model eval.")
+        if env.eval_base_url():
+            args.endpoint, args.api_key_env = env.eval_base_url(), "RUNPOD_API"
+            args.model = env.eval_model()
+        elif env.featherless_key():
+            args.provider = "featherless"
+            args.model = env.base_model()
+        else:
+            print("No base-model endpoint (DI_EVAL_BASE_URL) and no Featherless key: skipping the base-model eval.")
             return
-        args.provider = "featherless"
-        args.model = env.base_model()
     args.provider = args.provider or env.provider()
     if args.model and args.run:
         raise SystemExit("Pass either --model ID, --base, or --run NAME (trained run), not several.")
@@ -86,10 +101,10 @@ def run(args):
             raise SystemExit("--endpoint needs --model NAME: the name the server serves the model under.")
         args.model = env.default_model(args.provider)
     if args.model and not args.endpoint:
-        name, get_api, get_key, key_name = featherless.PROVIDERS[args.provider]
+        name, get_api, get_key, key_name, key_required = featherless.PROVIDERS[args.provider]
         if not get_api():
-            raise SystemExit(f"No {name} endpoint: set RUNPOD_ENDPOINT in .ddev/.env.")
-        if not get_key():
+            raise SystemExit(f"No {name}: set DI_LLM_BASE_URL in .ddev/.env.")
+        if key_required and not get_key():
             raise SystemExit(f"No {name} key: set {key_name} in .ddev/.env or .env.")
     if args.skill and args.run:
         raise SystemExit("--skill works with --model or --base: a trained run's answers are already generated.")
@@ -117,6 +132,8 @@ def run(args):
     out_dir = run_dir / "eval"
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"Scoring {label} on {len(case_list)} eval cases → {out_dir}", flush=True)
+    if not args.run and (args.endpoint or args.provider == "endpoint"):
+        print("  The first answer can take up to 4 minutes if the endpoint has to start a GPU.", flush=True)
 
     def answers():
         """Yield (case, reply) as answers become available."""
@@ -135,6 +152,10 @@ def run(args):
                 try:
                     yield case, future.result()
                 except featherless.FeatherlessError as e:
+                    if e.status in FATAL:
+                        # Every other case would fail the same way: stop instead of scoring 0/N.
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        raise SystemExit(f"{e}\n{FATAL[e.status]}\nEval stopped; {run_dir} has no summary and can be deleted.")
                     yield case, {"error": str(e)}
 
     results = []

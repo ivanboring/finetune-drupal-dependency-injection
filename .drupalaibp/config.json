@@ -83,42 +83,101 @@
       }
     },
     {
-      "env": "FT_PROVIDER",
-      "label": "Where the model under test runs: featherless (with your Featherless key) or runpod (a RunPod endpoint, FreelyGive's by default; needs a RunPod key)",
+      "env": "DI_LLM_PROVIDER",
+      "label": "Where the model under test runs: runpod-fg (FreelyGive's RunPod endpoint), runpod-own (your RunPod endpoint), local (a vLLM on this machine), openai-compatible (any other server) or featherless",
       "type": "single-select-options",
       "select_options": [
-        "featherless",
-        "runpod"
+        "runpod-fg",
+        "runpod-own",
+        "local",
+        "openai-compatible",
+        "featherless"
       ],
-      "default": "featherless",
+      "default": "runpod-fg",
       "depends_on": {
         "env": "FT_PURPOSE",
         "equals": "evaluate"
       }
     },
     {
-      "env": "RUNPOD_ENDPOINT",
-      "label": "RunPod endpoint (OpenAI-compatible base URL; the default is FreelyGive's endpoint; change it here or later in .ddev/.env)",
+      "env": "DI_LLM_BASE_URL",
+      "label": "Endpoint URL, ending in /v1 (Enter keeps FreelyGive's endpoint; for openai-compatible, type your server's URL; change it later in .ddev/.env)",
       "type": "text",
       "default": "https://api.runpod.ai/v2/vhuyvrtfawc5us/openai/v1",
       "depends_on": {
-        "env": "FT_PROVIDER",
-        "equals": "runpod"
+        "env": "DI_LLM_PROVIDER",
+        "in": [
+          "runpod-fg",
+          "openai-compatible"
+        ]
+      }
+    },
+    {
+      "env": "RUNPOD_ENDPOINT_ID",
+      "label": "Your RunPod endpoint ID (the URL becomes https://api.runpod.ai/v2/<id>/openai/v1)",
+      "type": "text",
+      "default": "",
+      "depends_on": {
+        "env": "DI_LLM_PROVIDER",
+        "equals": "runpod-own"
+      }
+    },
+    {
+      "env": "DI_LLM_MODEL",
+      "label": "Model name the server serves the fine-tune under (drupal-di on FreelyGive's endpoint; often ivanboring/drupal-di-qwen3.5-4b on other servers)",
+      "type": "text",
+      "default": "drupal-di",
+      "depends_on": {
+        "env": "DI_LLM_PROVIDER",
+        "in": [
+          "runpod-fg",
+          "runpod-own",
+          "local",
+          "openai-compatible"
+        ]
       }
     },
     {
       "env": "RUNPOD_API",
-      "label": "RunPod API key (leave empty if RUNPOD_API is already set: as a Coder secret, a shell export or in the project's .env; stored in .ddev/.env)",
+      "label": "Endpoint key, stored as RUNPOD_API in .ddev/.env: a RunPod key with Read/Write on the endpoint, or the other server's key (not asked if RUNPOD_API is set on the host, e.g. a Coder secret; leave empty if it's in the project's .env)",
       "type": "password",
       "depends_on": {
-        "env": "FT_PROVIDER",
-        "equals": "runpod"
+        "env": "DI_LLM_PROVIDER",
+        "in": [
+          "runpod-fg",
+          "runpod-own",
+          "openai-compatible"
+        ]
+      }
+    },
+    {
+      "env": "DI_EVAL_BASE_URL",
+      "label": "Endpoint for the base model the evals compare against (Enter keeps FreelyGive's Qwen3.5-4B endpoint, same key)",
+      "type": "text",
+      "default": "https://api.runpod.ai/v2/3yspnnpqtuy56q/openai/v1",
+      "depends_on": {
+        "env": "DI_LLM_PROVIDER",
+        "equals": "runpod-fg"
+      }
+    },
+    {
+      "env": "DI_EVAL_MODEL",
+      "label": "Model name the base-model endpoint serves",
+      "type": "text",
+      "default": "qwen3.5-4b",
+      "depends_on": {
+        "env": "DI_LLM_PROVIDER",
+        "equals": "runpod-fg"
       }
     },
     {
       "env": "FEATHERLESS_API_KEY",
-      "label": "Featherless API key: runs the base-model comparison, OpenCode, and the model under test if you chose featherless (optional; stored in .ddev/.env)",
-      "type": "password"
+      "label": "Featherless API key (optional; stored in .ddev/.env): base-model comparisons, ddev ft smoke, and the model under test if you chose featherless",
+      "type": "password",
+      "depends_on": {
+        "env": "DI_LLM_PROVIDER",
+        "not_equals": "runpod-fg"
+      }
     },
     {
       "env": "FIREWORKS_API_KEY",
@@ -160,9 +219,9 @@
   "append_welcome_text": [
     "Purpose: {FT_PURPOSE}. Next steps:",
     "  ddev ft-run        finetune: data, train (per FT_TRACK), evaluate, report, push",
-    "                     evaluate: data, score the published model on FT_PROVIDER, report",
+    "                     evaluate: data, score the published model and the base model, report",
     "  ddev ft refactor FILE   refactor one class with the model under test and check the result",
-    "  ddev opencode      try the fine-tuned model on Featherless (needs FEATHERLESS_API_KEY)",
+    "  ddev opencode      try the fine-tuned model in OpenCode",
     "  ddev ft help       every pipeline command"
   ]
 }

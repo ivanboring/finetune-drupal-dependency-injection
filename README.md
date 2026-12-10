@@ -38,15 +38,17 @@ decides which of the others it asks.
 | Setting | What it is for |
 |---|---|
 | `FT_PURPOSE` | `finetune` (the default: build data, train, evaluate and push your own model) or `evaluate` (test the published model with evals and single-file refactors; no GPU, no training). |
-| `FT_PROVIDER` | Evaluate only. Where the model under test runs: `featherless` (your Featherless key) or `runpod` (a RunPod endpoint). |
-| `RUNPOD_ENDPOINT` | Evaluate with `runpod` only. The endpoint's OpenAI-compatible base URL. The default answer is FreelyGive's endpoint; change it at the prompt, or later in `.ddev/.env`, to debug or to use your own. |
-| `RUNPOD_API` | Evaluate with `runpod` only. The RunPod API key. It always lives in `RUNPOD_API`: answer it here, or leave it empty if it's set elsewhere: in `.ddev/.env`, in the project's `.env`, or on the host as a Coder secret or shell export (copied into `.ddev/.env` at every `ddev start` by `scripts/runpod-env.sh`). |
+| `DI_LLM_PROVIDER` | Evaluate only. Where the model under test runs: `runpod-fg` (FreelyGive's RunPod endpoint, the default), `runpod-own` (your RunPod endpoint), `local` (a vLLM on this machine), `openai-compatible` (any other server) or `featherless`. |
+| `DI_LLM_BASE_URL` | Evaluate only. The endpoint's OpenAI-compatible base URL, ending in `/v1`. The default answer is FreelyGive's endpoint; change it at the prompt, or later in `.ddev/.env`. `runpod-own` asks for `RUNPOD_ENDPOINT_ID` and builds it; `local` uses `http://host.docker.internal:8000/v1`. |
+| `DI_LLM_MODEL` | Evaluate only. The name the endpoint serves the fine-tune under: `drupal-di` on FreelyGive's endpoint. |
+| `RUNPOD_API` | Evaluate only. The endpoint's key, whichever server it is (empty for a local server without auth). It always lives in `RUNPOD_API`: answer it here, or leave it empty if it's set elsewhere: in `.ddev/.env`, in the project's `.env`, or on the host as a Coder secret or shell export (then it isn't asked, and it's copied into `.ddev/.env` at every `ddev start` by `scripts/runpod-env.sh`). A RunPod key needs Read/Write on the endpoint. |
+| `DI_EVAL_BASE_URL`, `DI_EVAL_MODEL` | Evaluate with `runpod-fg` only. FreelyGive's endpoint for the base model, Qwen3.5-4B, which `ddev ft eval --base` compares against. Same key. Empty: Featherless. |
 | `FT_TRACK` | Fine-tune only. Where training runs: `gpu` (a local NVIDIA GPU, the default) or `fireworks` ([Fireworks AI](https://fireworks.ai), no GPU needed). See [the docs](docs/index.md#train-your-own-model). |
 | `FT_BASE_MODEL` | Fine-tune only. Base model to fine-tune. Choose from Qwen3.5-4B (default), Qwen3.5-9B, Gemma 4 E4B or Qwen3-4B-Instruct-2507. `--model` overrides it per command. |
 | `HF_TOKEN` | Fine-tune only. Hugging Face token. Needs write access to push the model. |
 | `FT_HF_REPO` | Fine-tune only. Hugging Face repo to push to, for example `you/drupal-di-qwen3.5-4b`. |
 | `FT_HF_PRIVATE` | Fine-tune only. Make the Hugging Face repo private (`true`/`false`). |
-| `FEATHERLESS_API_KEY` | Featherless key. Used to score base models (the comparison rows), your pushed model, and the model under test when `FT_PROVIDER=featherless`. |
+| `FEATHERLESS_API_KEY` | Optional; not asked with `runpod-fg`. Featherless key. Used to score base models when `DI_EVAL_BASE_URL` is empty, `ddev ft smoke`, your pushed model, and the model under test with `featherless`. |
 | `FIREWORKS_API_KEY`, `FIREWORKS_ACCOUNT_ID` | Fine-tune, Fireworks track only. The track can fine-tune Qwen3-4B-Instruct-2507, Qwen3-4B or Qwen3-8B, not Qwen3.5. |
 
 The answers are saved in `.ddev/.env`, which is gitignored. Questions that weren't asked are
@@ -89,8 +91,9 @@ ddev ft-run --skip-push
 On the Fireworks track, `ft-run` runs data → base-model eval → `ft-fw train` → download →
 merge → report → push. The fine-tune is scored once it's served; see `docs/fireworks.md`.
 
-With `FT_PURPOSE=evaluate`, `ft-run` runs data → eval of the published model on `FT_PROVIDER`
-→ base-model and base + skill evals on Featherless (skipped without a Featherless key) → report.
+With `FT_PURPOSE=evaluate`, `ft-run` runs data → eval of the published model on the model
+endpoint → base-model and base + skill evals (on `DI_EVAL_BASE_URL`, else Featherless; skipped
+without either) → report. `DI_LLM_TIMEOUT` (default 300 seconds) sets how long to wait for one answer.
 To test one class instead: `ddev ft refactor FILE`.
 
 ## Commands
@@ -106,14 +109,14 @@ Run `ddev ft help` and `ddev ft-gpu --help` for every option.
 | `ddev ft context FILE` | Show the facts the prompt builder adds for a class. |
 | `ddev ft smoke` | Score Featherless models on the 9 hand-written cases in `smoke/`. |
 | `ddev ft data` | Build `data/train.jsonl`, `val.jsonl` and `eval.jsonl` from Drupal core. Pass `--modules 6` for a quick test. |
-| `ddev ft eval --base` | Score `FT_BASE_MODEL` via Featherless. |
+| `ddev ft eval --base` | Score the base model: on `DI_EVAL_BASE_URL` if set, else `FT_BASE_MODEL` via Featherless. |
 | `ddev ft eval --base --skill skills/drupal-di/SKILL.md` | The same, with a DI skill added to the system prompt: the "just prompt it" comparison. |
-| `ddev ft eval` | Score the published fine-tune on `FT_PROVIDER` (Featherless by default, or FreelyGive's RunPod endpoint). |
-| `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. `--provider runpod` for the RunPod endpoint, `--endpoint URL --model NAME` for any OpenAI-compatible server. |
+| `ddev ft eval` | Score the published fine-tune on the model endpoint (`DI_LLM_BASE_URL`), or on Featherless if the installer set none up. |
+| `ddev ft eval --model ID` | Score any Featherless model, including your pushed fine-tune. `--provider endpoint` for the model endpoint, `--endpoint URL --model NAME` for any OpenAI-compatible server. |
 | `ddev ft eval --run latest` | Score a trained run's generations. |
 | `ddev ft report` | Table of all eval results. |
-| `ddev ft refactor FILE` | Refactor one class with the exact training prompt (system prompt, file, services.yml entry, facts) and run the eval checks on the answer. Uses `FT_PROVIDER` by default; `--provider`, or `--endpoint URL` for any OpenAI-compatible server (a local vLLM); `--write` to save it. |
-| `ddev ft opencode` | Write `.opencode/opencode.json` so `ddev opencode` runs the models on Featherless. Setup runs it. |
+| `ddev ft refactor FILE` | Refactor one class with the exact training prompt (system prompt, file, services.yml entry, facts) and run the eval checks on the answer. Uses the model endpoint by default (else Featherless); `--provider`, or `--endpoint URL` for any OpenAI-compatible server (a local vLLM); `--write` to save it. |
+| `ddev ft opencode` | Write `.opencode/opencode.json` so `ddev opencode` runs the fine-tune on the model endpoint (or Featherless). Setup runs it. |
 
 **Trainer container (`ddev ft-gpu ...`):**
 

@@ -32,7 +32,7 @@ pipeline/   Python, stdlib only (the web container has no pip packages)
   smoke.py      `ft smoke` (Featherless models × prompt variants on the smoke cases)
   php.py        subprocess wrappers for php/*.php, php -l and PHPStan
   refactor.py   `ft refactor FILE`: one class, training prompt, any endpoint, eval checks
-  env.py        settings: FT_PURPOSE (finetune|evaluate), FT_PROVIDER (featherless|runpod), RUNPOD_ENDPOINT, keys, PUBLISHED
+  env.py        settings: FT_PURPOSE (finetune|evaluate), DI_LLM_* (model endpoint), DI_EVAL_* (base endpoint), keys, PUBLISHED
   opencode.py   `ft opencode`: .opencode/opencode.json for `ddev opencode` (setup.sh runs it)
   featherless.py, extract.py, env.py, paths.py, setup.py
 php/        Drupal-side helpers (boot Drupal and print JSON)
@@ -70,15 +70,20 @@ Generated and gitignored: `vendor/`, `web/`, `recipes/`, `.cache/`, `data/`, `ru
   deployment without the user asking; delete deployments when an eval ends.
 - **Spend Featherless calls carefully.** Keep `--workers` at 2 (the plan's concurrency) and
   use `--limit` while iterating.
-- **FreelyGive's RunPod endpoint bills per GPU-second.** Use `--provider runpod` only when the
-  user asks, with `--limit` while iterating. The first request after idle waits for a cold start.
+- **FreelyGive's RunPod endpoints bill per GPU-second.** Run evals or refactors against
+  `DI_LLM_BASE_URL` or `DI_EVAL_BASE_URL` only when the user asks, with `--limit` while iterating.
+  The first request after idle waits for a cold start (up to about 4 minutes).
 - **Secrets:**
   - `FEATHERLESS` is in `.env`; `HF_TOKEN`, `FEATHERLESS_API_KEY`, `FIREWORKS_API_KEY` and `RUNPOD_API` are in
     `.ddev/.env`. Any of them may be in `.env` instead: `env.load()` fills empty `.ddev/.env` answers from it.
-  - The RunPod key is always `RUNPOD_API`, never another name. A host value (Coder secret, shell export) is
-    copied into `.ddev/.env` by the DDEV pre-start hook `scripts/runpod-env.sh`.
-  - The RunPod URL is `RUNPOD_ENDPOINT`. Don't hard-code it in code: the installer offers FreelyGive's
-    endpoint as the default answer.
+  - The endpoint key is always `RUNPOD_API`, never another name, whichever server it is for, so no
+    code branches on the provider for it. A host value (Coder secret, shell export) is copied into
+    `.ddev/.env` by the DDEV pre-start hook `scripts/runpod-env.sh`.
+  - The endpoint URLs are `DI_LLM_BASE_URL` (the fine-tune, served as `DI_LLM_MODEL`) and
+    `DI_EVAL_BASE_URL` (the base model, `DI_EVAL_MODEL`). Don't hard-code FreelyGive's URLs in
+    code: the installer offers them as default answers.
+  - OLI can't ask two questions with the same `env`: a skipped one sets the answer to "" and the
+    later one is never asked. Give each variable one question.
   - Never print, log or commit these files, or echo their values in commands.
   - `env.featherless_key()` reads either variable name.
 - **Git:** commit on a branch when asked. Don't push or open pull requests; the maintainer

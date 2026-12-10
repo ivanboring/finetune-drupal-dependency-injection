@@ -10,7 +10,7 @@ warn() { printf '⚠ %s\n' "$*"; }
 # Host hooks don't get the installer's answers as variables; read them from .ddev/.env.
 answer() { { grep -E "^$1=" .ddev/.env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | tr -d "\"' "; }
 if [[ "$(answer FT_PURPOSE)" == "evaluate" ]]; then
-  say "Evaluate install: the model runs on $(answer FT_PROVIDER), so this machine needs no GPU."
+  say "Evaluate install: the model runs on $(answer DI_LLM_PROVIDER), so this machine needs no GPU training setup."
   exit 0
 fi
 track="$(answer FT_TRACK)"

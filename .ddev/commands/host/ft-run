@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-## Description: Run the whole pipeline: checks, data, train (GPU or Fireworks, per FT_TRACK), eval, report, push. With FT_PURPOSE=evaluate: checks, data, eval of the published model on FT_PROVIDER, report.
+## Description: Run the whole pipeline: checks, data, train (GPU or Fireworks, per FT_TRACK), eval, report, push. With FT_PURPOSE=evaluate: checks, data, eval of the published model and the base model, report.
 ## Usage: ft-run [--skip-push]
 ## Example: ddev ft-run\nddev ft-run --skip-push
 
@@ -20,9 +20,10 @@ ddev ft doctor
 ddev ft data
 
 if [[ "$purpose" == "evaluate" ]]; then
-  # Score the published fine-tune where FT_PROVIDER says (Featherless or FreelyGive's RunPod endpoint).
+  # Score the published fine-tune on the model endpoint (DI_LLM_BASE_URL), or Featherless.
   ddev ft eval
-  # The same comparisons as a training run, on Featherless (skipped without a Featherless key).
+  # The same comparisons as a training run: the base model on DI_EVAL_BASE_URL, else Featherless
+  # (skipped without either).
   ddev ft eval --base || echo "Base-model eval failed; continuing."
   ddev ft eval --base --skill skills/drupal-di/SKILL.md || echo "Base-model + skill eval failed; continuing."
   ddev ft report

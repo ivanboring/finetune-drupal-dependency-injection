@@ -4,9 +4,10 @@ Builds the same messages as training and the evals (system prompt, file, service
 entry, facts from php/context.php), sends them to a model, saves the answer and runs the
 eval checks on it (lint, phpstan-drupal, container instantiation).
 
-The model can be on Featherless, on FreelyGive's RunPod endpoint (--provider runpod), on
-Fireworks (--provider fireworks), or on any OpenAI-compatible server (--endpoint, e.g. a local
-vLLM). The default provider is FT_PROVIDER from .ddev/.env. The class must be loadable by the
+The model can be on the installer's model endpoint (--provider endpoint: DI_LLM_BASE_URL and
+DI_LLM_MODEL, FreelyGive's RunPod endpoint by default), on Featherless, on Fireworks (--provider
+fireworks), or on any OpenAI-compatible server (--endpoint, e.g. a local vLLM). The default is
+the endpoint when the installer set one up, else Featherless. The class must be loadable by the
 check site: Drupal core, the smoke module, or the di_playground module.
 """
 
@@ -42,13 +43,15 @@ def run(args):
 
     provider = args.provider or env.provider()
     model = args.model or env.default_model(provider)
-    where = args.endpoint or provider
+    where = args.endpoint or (env.llm_base_url() if provider == "endpoint" else provider)
     messages = prompt.messages(case, args.variant)
     out_dir = RUNS / "refactor" / f"{time.strftime('%Y%m%d-%H%M%S')}-{file.stem}"
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "prompt.json").write_text(json.dumps(messages, indent=2))
 
     print(f"Asking {model} ({where}) to refactor {case['class']} [{case['type']}]...", flush=True)
+    if args.endpoint or provider == "endpoint":
+        print("  The first answer can take up to 4 minutes if the endpoint has to start a GPU.", flush=True)
     key = os.environ.get(args.api_key_env, "") if args.api_key_env else None
     try:
         reply = featherless.chat(model, messages, provider=provider, api_base=args.endpoint,

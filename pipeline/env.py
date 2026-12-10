@@ -56,15 +56,10 @@ def fireworks_key():
 
 
 def runpod_key():
-    """The RunPod API key. Always RUNPOD_API: from the installer, .ddev/.env, .env, or the host
-    environment (a Coder secret or a shell export, copied in by scripts/runpod-env.sh)."""
+    """The key for the model endpoint. Always RUNPOD_API, whichever server it is for: from the
+    installer, .ddev/.env, .env, or the host (a Coder secret or a shell export, copied in by
+    scripts/runpod-env.sh). Empty for a local server without auth."""
     return os.environ.get("RUNPOD_API") or ""
-
-
-def runpod_endpoint():
-    """The RunPod endpoint's OpenAI-compatible base URL (RUNPOD_ENDPOINT). The installer offers
-    FreelyGive's endpoint as the default answer; there is no fallback in code."""
-    return (os.environ.get("RUNPOD_ENDPOINT") or "").strip()
 
 
 def purpose():
@@ -72,16 +67,66 @@ def purpose():
     return (os.environ.get("FT_PURPOSE") or "finetune").strip().lower()
 
 
+def llm_provider():
+    """DI_LLM_PROVIDER from the installer: runpod-fg, runpod-own, local, openai-compatible or
+    featherless. Only the installer's defaults and llm_base_url() depend on it."""
+    return (os.environ.get("DI_LLM_PROVIDER") or "").strip().lower()
+
+
+def llm_base_url():
+    """The model endpoint's OpenAI-compatible base URL (DI_LLM_BASE_URL, ending in /v1).
+
+    The installer offers FreelyGive's endpoint as the default answer; there is no fallback
+    to it in code. For runpod-own the URL is built from RUNPOD_ENDPOINT_ID, and local falls
+    back to a vLLM on the host.
+    """
+    url = (os.environ.get("DI_LLM_BASE_URL") or "").strip().rstrip("/")
+    if url:
+        return url
+    endpoint_id = (os.environ.get("RUNPOD_ENDPOINT_ID") or "").strip()
+    if llm_provider() == "runpod-own" and endpoint_id:
+        return f"https://api.runpod.ai/v2/{endpoint_id}/openai/v1"
+    if llm_provider() == "local":
+        return "http://host.docker.internal:8000/v1"
+    return ""
+
+
+def llm_model():
+    """The name the endpoint serves the fine-tune under (DI_LLM_MODEL)."""
+    return (os.environ.get("DI_LLM_MODEL") or "").strip() or "drupal-di"
+
+
+def llm_timeout():
+    """Seconds to wait for one answer from the endpoint (DI_LLM_TIMEOUT). A cold start takes up
+    to about 4 minutes."""
+    try:
+        return int(os.environ.get("DI_LLM_TIMEOUT") or 300)
+    except ValueError:
+        return 300
+
+
 def provider():
-    """Where `ft eval` and `ft refactor` send requests by default: "featherless" or "runpod"."""
-    return (os.environ.get("FT_PROVIDER") or "featherless").strip().lower()
+    """Where `ft eval` and `ft refactor` send requests by default: "endpoint" (DI_LLM_BASE_URL)
+    when the installer chose one, else "featherless"."""
+    return "featherless" if llm_provider() in ("", "featherless") else "endpoint"
 
 
 def default_model(provider_name):
     """The model to test when none is given: the published fine-tune, under the provider's name for it."""
-    if provider_name == "runpod":
-        return os.environ.get("FT_RUNPOD_MODEL") or PUBLISHED
+    if provider_name == "endpoint":
+        return llm_model()
     return PUBLISHED
+
+
+def eval_base_url():
+    """An OpenAI-compatible endpoint serving the base model for `ft eval --base` (DI_EVAL_BASE_URL,
+    FreelyGive's by default). Empty: the base model runs on Featherless."""
+    return (os.environ.get("DI_EVAL_BASE_URL") or "").strip().rstrip("/")
+
+
+def eval_model():
+    """The name DI_EVAL_BASE_URL serves the base model under (DI_EVAL_MODEL)."""
+    return (os.environ.get("DI_EVAL_MODEL") or "").strip() or base_model()
 
 
 def track():

@@ -144,7 +144,7 @@ ddev ft refactor playground/di_playground/src/Plugin/Block/RecentArticlesBlock.p
 
 It prints the diff and each check's result, and saves the prompt, answer and result in
 `runs/refactor/`. Without `--endpoint`, it uses the published model on the provider you chose
-at install (`FT_PROVIDER`: Featherless, or the RunPod endpoint in `RUNPOD_ENDPOINT` with `runpod`); add
+at install (`DI_LLM_PROVIDER`: the endpoint in `DI_LLM_BASE_URL`, or Featherless); add
 `--write` to overwrite the file. It works on any class the project's check site can load:
 Drupal core, `smoke/` and `playground/`. Setup enables the playground module there; on an
 older install, run `ddev ft setup` once.
@@ -155,16 +155,21 @@ The installer's first question is what the install is for. Answer `evaluate` to 
 everything about training: no GPU check, no Hugging Face questions. It then asks where the
 model under test runs:
 
+- **`runpod-fg`** (the default): FreelyGive's RunPod endpoint, with a RunPod API key in
+  `RUNPOD_API`. The base model for the comparisons runs on a second FreelyGive endpoint with
+  the same key, so no Featherless key is needed. See the [RunPod track](runpod.md).
+- **`runpod-own`:** your own RunPod endpoint; give its ID.
+- **`local`:** a vLLM on this machine, at `http://host.docker.internal:8000/v1`.
+- **`openai-compatible`:** any other OpenAI-compatible server; its key also goes in `RUNPOD_API`.
 - **`featherless`:** the published model on Featherless, with your Featherless key.
-- **`runpod`:** a RunPod endpoint, FreelyGive's by default, with a RunPod API key in
-  `RUNPOD_API`. See the [RunPod track](runpod.md) for where the key can come from.
 
-After install, `ddev ft refactor FILE` refactors one class with that model, and `ddev ft-run`
-builds the eval set, scores the model on it, adds the base-model comparisons (on Featherless,
-if you gave a Featherless key) and prints the report. Building the eval set checks every case
+The endpoint's URL and model name end up in `DI_LLM_BASE_URL` and `DI_LLM_MODEL` in
+`.ddev/.env`. After install, `ddev ft refactor FILE` refactors one class with that model, and
+`ddev ft-run` builds the eval set, scores the model on it, adds the base-model comparisons (on
+`DI_EVAL_BASE_URL`, else on Featherless if you gave a Featherless key) and prints the report. Building the eval set checks every case
 with PHPStan and takes a while; for a quicker look, run `ddev ft data --modules 6 --eval-limit 20`
 and `ddev ft eval --limit 10` instead. The RunPod endpoint scales to zero when idle, so the
-first request can wait a minute or more while it starts.
+first answer can take up to 4 minutes while a GPU starts.
 
 ### Getting good results
 

@@ -17,16 +17,16 @@ HELP = """Fine-tune pipeline commands (run with `ddev ft <command>`):
   data               Build data/train.jsonl, val.jsonl and eval.jsonl from Drupal core.
                        --modules N (quick test on a few modules)   --eval-limit 200
   eval               Score a model on data/eval.jsonl. Without --model, --base or --run: the
-                       published fine-tune on FT_PROVIDER (featherless, or runpod: FreelyGive's endpoint).
-                       --model ID   --base (FT_BASE_MODEL on Featherless)
-                       --provider featherless|fireworks|runpod (Fireworks: --model accounts/<account>/models/<id>)
+                       published fine-tune on the model endpoint (DI_LLM_BASE_URL), else on Featherless.
+                       --model ID   --base (the base model on DI_EVAL_BASE_URL, else FT_BASE_MODEL on Featherless)
+                       --provider endpoint|featherless|fireworks (Fireworks: --model accounts/<account>/models/<id>)
                        --endpoint URL (any OpenAI-compatible server, e.g. a local vLLM; with --model NAME)
                        --skill skills/drupal-di/SKILL.md (base model + skill, for comparison)
                        --run NAME|latest (a trained run)
                        --workers 2   --limit N   --sources reverse real smoke leave_alone
   report             Table of every eval result so far.
   refactor FILE      Refactor one class with the exact training prompt and run the checks on the answer.
-                       --model ID (default: the published model)   --provider featherless|fireworks|runpod
+                       --model ID (default: the published model)   --provider endpoint|featherless|fireworks
                        --endpoint URL (any OpenAI-compatible server, e.g. a local vLLM)   --write
   opencode           Write .opencode/opencode.json so `ddev opencode` uses the models on Featherless.
 
@@ -53,16 +53,23 @@ def doctor(_args):
         ("purpose", True, env.purpose()),
     ]
     if env.purpose() == "evaluate":
+        endpoint = env.provider() == "endpoint"
         rows += [
-            ("provider", True, env.provider()),
+            ("provider", True, env.llm_provider() or "featherless"),
             ("model under test", True, env.default_model(env.provider())),
         ]
-        if env.provider() == "runpod":
-            rows.append(("RunPod endpoint", bool(env.runpod_endpoint()), "set RUNPOD_ENDPOINT in .ddev/.env"))
-            rows.append(("RunPod key", bool(env.runpod_key()),
+        if endpoint:
+            rows.append(("endpoint", bool(env.llm_base_url()), env.llm_base_url() or "set DI_LLM_BASE_URL in .ddev/.env"))
+            # A local server may not need a key; every other endpoint does.
+            rows.append(("endpoint key (RUNPOD_API)", bool(env.runpod_key()) or env.llm_provider() == "local",
                          "set RUNPOD_API: in .ddev/.env or .env, or on the host (Coder secret, export) and `ddev restart`"))
-        rows.append(("Featherless key", bool(env.featherless_key()) or env.provider() != "featherless",
-                     "set FEATHERLESS_API_KEY in .ddev/.env or .env"))
+        base = env.eval_base_url()
+        rows.append(("base model for comparison", bool(base) or bool(env.featherless_key()),
+                     f"{env.eval_model()} at {base}" if base else
+                     (f"{env.base_model()} on Featherless" if env.featherless_key() else
+                      "set DI_EVAL_BASE_URL or FEATHERLESS_API_KEY in .ddev/.env (optional)")))
+        if not endpoint:
+            rows.append(("Featherless key", bool(env.featherless_key()), "set FEATHERLESS_API_KEY in .ddev/.env or .env"))
     else:
         rows += [
             ("track", True, env.track()),
@@ -82,7 +89,8 @@ def doctor(_args):
         ]
     bad = 0
     for name, ok, hint in rows:
-        info = name in ("purpose", "provider", "model under test", "track", "base model")
+        info = name in ("purpose", "provider", "model under test", "track", "base model", "endpoint",
+                        "base model for comparison")
         print(f"{'✓' if ok else '✗'} {name}: {hint if not ok or info else 'ok'}")
         bad += 0 if ok else 1
     if not rows[0][1] or not rows[1][1]:
@@ -123,9 +131,10 @@ def main(argv=None):
     p = sub.add_parser("eval")
     p.add_argument("--model")
     p.add_argument("--run")
-    p.add_argument("--base", action="store_true", help="the FT_BASE_MODEL via Featherless (skipped without a key)")
-    p.add_argument("--provider", choices=["featherless", "fireworks", "runpod"],
-                   help="default: FT_PROVIDER from .ddev/.env (featherless)")
+    p.add_argument("--base", action="store_true",
+                   help="the base model: on DI_EVAL_BASE_URL, else FT_BASE_MODEL on Featherless (skipped without either)")
+    p.add_argument("--provider", choices=["endpoint", "featherless", "fireworks"],
+                   help="default: endpoint (DI_LLM_BASE_URL) when the installer set one up, else featherless")
     p.add_argument("--endpoint", help="OpenAI-compatible base URL, e.g. http://host.docker.internal:8000/v1")
     p.add_argument("--api-key-env", help="environment variable holding the endpoint's key, if it needs one")
     p.add_argument("--skill", help="add a skill file to the system prompt, e.g. skills/drupal-di/SKILL.md")
@@ -138,8 +147,8 @@ def main(argv=None):
     p = sub.add_parser("refactor")
     p.add_argument("file")
     p.add_argument("--model", help="model ID (default: ivanboring/drupal-di-qwen3.5-4b)")
-    p.add_argument("--provider", choices=["featherless", "fireworks", "runpod"],
-                   help="default: FT_PROVIDER from .ddev/.env (featherless)")
+    p.add_argument("--provider", choices=["endpoint", "featherless", "fireworks"],
+                   help="default: endpoint (DI_LLM_BASE_URL) when the installer set one up, else featherless")
     p.add_argument("--endpoint", help="OpenAI-compatible base URL, e.g. http://host.docker.internal:8000/v1")
     p.add_argument("--api-key-env", help="environment variable holding the endpoint's key, if it needs one")
     p.add_argument("--variant", default="context", choices=["bare", "context"])
