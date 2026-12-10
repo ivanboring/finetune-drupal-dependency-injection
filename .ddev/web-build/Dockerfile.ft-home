@@ -1,0 +1,10 @@
+# Create the folders that coding-agent add-ons bind-mount into, owned by the web user.
+# The OpenCode add-on (installed by OLI) mounts ~/.local/share/opencode, ~/.config/opencode
+# and ~/.cache/opencode. Docker creates any missing parent of a mount point as root, and then
+# DDEV's start script can't run `mkdir -p ~/.local/bin`: the web container exits on start
+# (seen on Coder). Creating them in the image keeps the parents owned by the user.
+ARG username
+ARG uid
+ARG gid
+RUN mkdir -p /home/$username/.local/bin /home/$username/.local/share /home/$username/.config /home/$username/.cache \
+ && chown -R "$uid:$gid" /home/$username/.local /home/$username/.config /home/$username/.cache

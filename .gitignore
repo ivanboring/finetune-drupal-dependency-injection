@@ -18,6 +18,9 @@ __pycache__/
 /.ddev/*
 !/.ddev/config.finetune.yaml
 !/.ddev/commands/
+!/.ddev/web-build/
+/.ddev/web-build/*
+!/.ddev/web-build/Dockerfile.ft-home
 /.ddev/commands/*
 !/.ddev/commands/web/
 !/.ddev/commands/host/
